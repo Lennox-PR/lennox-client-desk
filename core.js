@@ -299,18 +299,25 @@
   }
   /* Nyckelord för ett kalenderflöde: tomt = allt, annars minst ett ord (eller fras) ska finnas i titel eller beskrivning. */
   const feedMatch = (words, ...texts) => { const w = (words || []).map(fold).map(x => x.trim()).filter(Boolean); if (!w.length) return true; const t = fold(texts.join(' ')); return w.some(x => t.includes(x)); };
-  const briefPrompt = client => `Skriv ett underlag om ${client} som en annan AI ska använda för att varje vecka leta efter externa händelser som PR-byrån Lennox PR bör känna till eller kan nyhetshaka på åt kunden.
+  const briefPrompt = client => `Skriv ett underlag om ${client} för PR-byrån Lennox PR. Underlaget klistras in i vårt verktyg Klientdesk. Där läser en annan AI det varje vecka och söker på webben efter externa händelser som vi bör känna till eller kan nyhetshaka på åt kunden: rapporter och statistik som publiceras, politiska beslut, remisser, myndighetsbeslut, branschevent och temadagar. Den AI:n vet bara det som står i underlaget, så det måste vara konkret och sökbart.
 
-Ta med, som korta punkter på svenska (högst 300 ord):
-- bransch, marknad och geografiskt fokus
-- produkter och tjänster
-- målgrupper och intressenter
-- kundens viktigaste frågor, budskap och mål för året
-- konkurrenter och jämförbara aktörer
-- myndigheter, organisationer, politiska frågor och regler som påverkar kunden
-- återkommande rapporter, index, statistik och event i branschen
-- temadagar och säsonger som passar kunden
-- ämnen eller sammanhang som kunden inte vill förknippas med
+Använd allt i det här projektet: strategier, årsplaner, workshopanteckningar, mötesanteckningar och tidigare material. Sök också på webben för att kontrollera och komplettera, till exempel kundens webbplats, pressrum och årsredovisning. Gissa inte. Om något viktigt saknas och inte går att hitta, fråga mig först (högst fem frågor) innan du skriver underlaget.
+
+Skriv på svenska, med korta punkter under rubrikerna nedan, högst 500 ord. Använd egennamn hellre än allmänna beskrivningar: skriv till exempel ”Energimyndighetens kortsiktsprognos (januari och juli)”, inte ”myndighetsrapporter”. Hoppa över en rubrik som inte är relevant för kunden.
+
+1. Kunden i korthet: vad kunden gör, bransch, marknader och geografiskt fokus (län, kommuner, orter).
+2. Projekt och verksamhet: namngivna projekt, anläggningar, produkter och kampanjer, med plats och viktiga datum.
+3. Talespersoner: namn och roll för dem som syns i media.
+4. Prioriterade frågor: de 3–5 frågor kunden vill driva eller äga i år, budskapen och målen för året.
+5. Målgrupper och intressenter.
+6. Konkurrenter och jämförbara aktörer, med namn.
+7. Politik och myndigheter: namngivna myndigheter, riksdagsutskott, departement, EU-organ, lagar, utredningar och remisser som påverkar kunden.
+8. Återkommande rapporter, index och statistik: namn, vem som ger ut dem och när de brukar komma.
+9. Branschorganisationer och event: namn och vilken månad de brukar äga rum.
+10. Temadagar, temaveckor och säsonger som passar kunden, med datum.
+11. Vad som gör en händelse värd att lyfta för just den här kunden.
+12. Undvik: ämnen, aktörer eller sammanhang som kunden inte vill förknippas med.
+13. Sökord för medieövervakning: kundens namn med varianter och förkortningar, projektnamn, talespersoner, och ord som ger fel träffar och bör uteslutas.
 
 Svara bara med underlaget.`;
   const normDate = s => {
