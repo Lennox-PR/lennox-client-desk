@@ -40,6 +40,8 @@ h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:400;letter-spacing:-.0
 .n{color:var(--ink3);font-size:13px;font-variant-numeric:tabular-nums;font-weight:500}
 .n.late{color:var(--red)}
 .sec{padding:18px 10px 6px;font-size:13px;color:var(--ink3);font-weight:500}
+.stog{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;border-radius:7px}.stog:hover{color:var(--ink2)}.stog svg{width:12px;height:12px}.stog span:first-of-type{flex:1}.stog .n{font-weight:400}
+.nav a .pl{flex:none;font-size:10px;line-height:15px;color:var(--ink3);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .dot{width:9px;height:9px;border-radius:3px;background:var(--c);flex:none;display:inline-block}
 .dot.big{width:14px;height:14px;border-radius:4px}
 .foot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
@@ -603,6 +605,7 @@ const I = {
   check:sv('<path d="M3 8.5l3.2 3L13 4.5"/>'),
   chevL:sv('<path d="M10 3.5 5.5 8l4.5 4.5"/>'),
   chevR:sv('<path d="M6 3.5 10.5 8 6 12.5"/>'),
+  chevD:sv('<path d="M3.5 6 8 10.5 12.5 6"/>'),
   teams:sv('<rect x="1.8" y="3.6" width="8" height="8.8" rx="1.4"/><path d="M4.3 6.3h3M5.8 6.3v4"/><circle cx="12.2" cy="4.6" r="1.6"/><path d="M11 7.6h3.2v3.1a1.6 1.6 0 01-3.2 0"/>'),
   doc:sv('<path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/>'),
   chev:sv('<path d="M6 3.5L10.5 8 6 12.5"/>'),
@@ -1300,6 +1303,18 @@ function render(){
   v.innerHTML=h;
   afterRender();
 }
+/* Kunderna i vänsterspalten: ens egna projekt (projektledare eller med i projektgruppen) först. Administratörer,
+   som ser alla kunder, får de övriga i en egen grupp som är hopfälld tills man öppnar den. */
+function sideClients(open,r){
+  const link=c=>{const o=open.filter(i=>i.client===c.name),l=o.filter(i=>isLate(i)).length;return `<a href="#c-${c.slug}"${r.v==='client'&&r.slug===c.slug?' class="on"':''}><i class="dot" style="--c:${c.color}"></i><span>${esc(c.name)}</span>${isLead(c.name)?'<span class="pl" title="Du är projektledare">PL</span>':''}<span class="n${l?' late':''}">${o.length||''}</span></a>`};
+  const all=vis(), mine=all.filter(c=>inProject(c.name)), rest=all.filter(c=>!inProject(c.name));
+  if(!all.length) return `<div class="sec">Kunder</div><nav class="nav"><span class="hint" style="padding:0 10px">Inga kunder än</span></nav>`;
+  if(!mine.length||!rest.length) return `<div class="sec">${mine.length?'Mina kunder':'Kunder'}</div><nav class="nav">${all.map(link).join('')}</nav>`;
+  const here=r.v==='client'&&rest.some(c=>c.slug===r.slug), opened=here||store.get('sideOthers',false);
+  return `<div class="sec">Mina kunder</div><nav class="nav">${mine.map(link).join('')}</nav>
+    <button type="button" class="sec stog" data-a="sideothers" aria-expanded="${opened}">${opened?I.chevD||'▾':I.chevR}<span>Övriga kunder</span><span class="n">${rest.length}</span></button>
+    ${opened?`<nav class="nav">${rest.map(link).join('')}</nav>`:''}`;
+}
 function renderSide(){
   if(gated()){$('#side').innerHTML=`<div class="brand"><span class="wm">Lennox PR</span><span class="prod">Klientdesk</span></div>`;return}
   const openAll=S.items.filter(i=>i.status!==DONE), open=openAll.filter(i=>i.client!==INT_NAME), r=S.route;
@@ -1316,8 +1331,7 @@ function renderSide(){
       <a href="#reports"${on('reports')}>${I.report}<span>Månadsrapporter</span></a>
       <a href="#monday"${on('monday')}>${I.send}<span>Måndagsuppdatering</span>${today().getDay()===1?'<span class="n" style="color:var(--acc)">Idag</span>':''}</a>
     </nav>
-    <div class="sec">Kunder</div>
-    <nav class="nav">${vis().map(c=>{const o=open.filter(i=>i.client===c.name),l=o.filter(i=>isLate(i)).length;return `<a href="#c-${c.slug}"${r.v==='client'&&r.slug===c.slug?' class="on"':''}><i class="dot" style="--c:${c.color}"></i><span>${esc(c.name)}</span><span class="n${l?' late':''}">${o.length||''}</span></a>`}).join('')||'<span class="hint" style="padding:0 10px">Inga kunder än</span>'}</nav>
+    ${sideClients(open,r)}</nav>
     <div class="foot">
       <nav class="nav"><a href="#settings"${on('settings')}>${I.cog}<span>Inställningar</span></a></nav>
       <div class="conn${S.mode==='live'?' live':''}"><i></i>${S.mode==='live'?esc(S.me.email||'Ansluten'):'Exempeldata'}${isAdmin()?' · admin':''}</div>
@@ -2987,6 +3001,7 @@ document.addEventListener('click',async e=>{
       for(const ev2 of pick){t.textContent=`Lägger till ${n+1} av ${pick.length}…`;const {dup,...rest}=ev2;
         try{S.cal.push(await api.addCal({...rest,client:x.client,status:'Aktiv',origin:'Claude-projekt',key:C.calKey(rest)}));n++}catch(err){toast('Kunde inte lägga till: '+err.message,true);break}}
       $('#modal').classList.remove('open');S.imp=null;render();if(n)toast(`${n} ${n===1?'händelse tillagd':'händelser tillagda'} i kalendern`);break}
+    case 'sideothers': store.set('sideOthers',!store.get('sideOthers',false)); renderSide(); break;
     case 'briefundo': {const c=cByName(t.dataset.c),x=c&&briefLive(c); if(!x) break;
       setClientCfg(c,{briefSeen:x.id}); toast('Ändringen är ångrad. Underlaget som fanns innan gäller igen.'); render(); break;}
     case 'briefuse': case 'briefskip': {const c=cByName(t.dataset.c),x=c&&briefSugg(c); if(!x) break;

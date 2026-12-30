@@ -252,7 +252,7 @@ Claude väljer bara ut det som är värt att agera på, högst fem åt gången, 
 
 E-postadresser i `admins` i `config.js` är alltid administratörer och kan inte tas bort i appen. Det är valfritt. Innan någon administratör är vald ser alla som loggar in allt, och en rad överst påminner om att välja en. Det går inte att ta bort eller nedgradera den sista administratören.
 
-**Projekt.** Varje kund är ett projekt med en **projektledare** och **medlemmar**. Ändra gruppen under **Projektgrupp** uppe till höger på kundsidan eller under **Inställningar → Kunder**. Administratörer väljer projektledare; projektledaren och administratörer lägger till och tar bort medlemmar. Byter en administratör projektledare blir den förra kvar som medlem.
+**Projekt.** Varje kund är ett projekt med en **projektledare** och **medlemmar**. Ändra gruppen under **Projektgrupp** uppe till höger på kundsidan eller under **Inställningar → Kunder**. Administratörer väljer projektledare; projektledaren och administratörer lägger till och tar bort medlemmar. Byter en administratör projektledare blir den förra kvar som medlem. I vänsterspalten står **Mina kunder** först, alltså de projekt där man är projektledare (märkta PL) eller med i projektgruppen. Administratörer, som ser alla kunder, har de övriga under **Övriga kunder**, som är hopfälld tills man öppnar den.
 
 - Ansvariga för en uppgift väljs bland projektgruppen. Skriver du `@namn` på någon utanför gruppen varnar Klientdesk att hen inte ser uppgiften.
 - En kund utan projektgrupp syns bara för administratörer.
