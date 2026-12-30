@@ -41,7 +41,6 @@ h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:400;letter-spacing:-.0
 .n.late{color:var(--red)}
 .sec{padding:18px 10px 6px;font-size:13px;color:var(--ink3);font-weight:500}
 .stog{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;border-radius:7px}.stog:hover{color:var(--ink2)}.stog svg{width:12px;height:12px}.stog span:first-of-type{flex:1}.stog .n{font-weight:400}
-.nav a .pl{flex:none;font-size:10px;line-height:15px;color:var(--ink3);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .dot{width:9px;height:9px;border-radius:3px;background:var(--c);flex:none;display:inline-block}
 .dot.big{width:14px;height:14px;border-radius:4px}
 .foot{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
@@ -1306,7 +1305,7 @@ function render(){
 /* Kunderna i vänsterspalten: ens egna projekt (projektledare eller med i projektgruppen) först. Administratörer,
    som ser alla kunder, får de övriga i en egen grupp som är hopfälld tills man öppnar den. */
 function sideClients(open,r){
-  const link=c=>{const o=open.filter(i=>i.client===c.name),l=o.filter(i=>isLate(i)).length;return `<a href="#c-${c.slug}"${r.v==='client'&&r.slug===c.slug?' class="on"':''}><i class="dot" style="--c:${c.color}"></i><span>${esc(c.name)}</span>${isLead(c.name)?'<span class="pl" title="Du är projektledare">PL</span>':''}<span class="n${l?' late':''}">${o.length||''}</span></a>`};
+  const link=c=>{const o=open.filter(i=>i.client===c.name),l=o.filter(i=>isLate(i)).length;return `<a href="#c-${c.slug}"${r.v==='client'&&r.slug===c.slug?' class="on"':''}><i class="dot" style="--c:${c.color}"></i><span>${esc(c.name)}</span><span class="n${l?' late':''}">${o.length||''}</span></a>`};
   const all=vis(), mine=all.filter(c=>inProject(c.name)), rest=all.filter(c=>!inProject(c.name));
   if(!all.length) return `<div class="sec">Kunder</div><nav class="nav"><span class="hint" style="padding:0 10px">Inga kunder än</span></nav>`;
   if(!mine.length||!rest.length) return `<div class="sec">${mine.length?'Mina kunder':'Kunder'}</div><nav class="nav">${all.map(link).join('')}</nav>`;
