@@ -726,7 +726,7 @@ const listName = c=>C.cleanName(`Uppgifter – ${c.name}`).slice(0,100);
 const oldListName = c=>C.cleanName(`Åtgärder – ${c.name}`).slice(0,100);
 
 const live = {
-  async me(){const m=await g('/me?$select=displayName,mail,userPrincipalName');return {name:m.displayName||'',email:(m.mail||m.userPrincipalName||'').toLowerCase()}},
+  async me(){const m=await g('/me?$select=id,displayName,mail,userPrincipalName');return {id:m.id||'',name:m.displayName||'',email:(m.mail||m.userPrincipalName||'').toLowerCase()}},
   async site(){
     const u=new URL(CD.siteUrl.trim()), m=u.pathname.match(/^\/(sites|teams)\/[^/]+/i);
     const s=await g(`/sites/${u.hostname}${m?':'+m[0]:''}?$select=id,displayName,webUrl`);
@@ -749,6 +749,7 @@ const live = {
   async loadInternal(){return this.readJson('internt.json')},
   async loadBriefs(){return this.readJson('underlag.json')},
   async loadNews(){return this.readJson('nyhetshak.json')},
+  async loadNotes(){return this.readJson('anteckningar.json')},
   async saveCfg(c){
     S.cfgDir||=await this.ensureFolder(S.site.rootId,CFG_DIR);
     await g(`/drives/${S.site.driveId}/items/${S.cfgDir}:/config.json:/content`,{method:'PUT',body:new Blob([JSON.stringify(c,null,2)],{type:'application/json'}),headers:{'Content-Type':'application/json'}});
@@ -1099,12 +1100,18 @@ function demoData(){
       {id:'nh3',title:'Riksbanken: fler småföretag har svårt att få lån',url:'https://www.example.com/riksbanken-smaforetag',outlet:'Svenska Dagbladet',date:dAgo(0),urgency:'idag',source:'Retriever',at:hAgo(3),
         why:'Småföretagens finansiering är kärnan i bankens erbjudande.',angle:'Kommentera med bankens statistik över beviljade företagslån och lyft lanseringen av Företagslånet i mars.'}]}}};
   cfg.clients['Brightwater Bank'].feeds[0].type='mix'; cfg.clients['Brightwater Bank'].mediaWords=['Brightwater Bank','Brightwater'];
-  return {nyhetshak,underlag,internt,cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
+  const mt=(d,h)=>{const x=new Date(Date.now()-d*864e5);x.setHours(h,0,0,0);return x.toISOString()};
+  const anteckningar={version:1,updated:hAgo(1),clients:{'Nordkap Energi':[{id:'mn1',subject:'Nordkap – avstämning Storberget',start:mt(2,10),end:mt(2,11),doc:'',
+    summary:'Genomgång av lanseringen av vindparken Storberget. Pressmeddelandet går ut den 12 januari och följs av ett platsbesök för fackpressen.',
+    actions:[{id:'mn1-0',title:'Skriva utkast till pressmeddelandet om Storberget',owner:'Elin Berg',ownerEmail:'elin.berg@lennox.example',due:ymd(addD(today(),7))},
+      {id:'mn1-1',title:'Boka fotograf till platsbesöket',owner:'Johan Lind',ownerEmail:'johan.lind@lennox.example',due:ymd(addD(today(),10))},
+      {id:'mn1-2',title:'Ta fram Q&A om buller och lokala jobb',owner:'',ownerEmail:'',due:''}]}]}};
+  return {nyhetshak,anteckningar,underlag,internt,cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
 }
 const demo = {
   async me(){const u=D.cfg.team.find(t=>t.email===store.get('demoAs',''));return u?{name:u.name,email:u.email}:{name:'Gabe Karp',email:'gabe@lennox.example'}},
   async site(){return {id:'demo',name:'Kunder',webUrl:'#',driveId:'d',driveName:'Dokument',rootId:'root',rootUrl:'#'}},
-  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}}, async loadInternal(){return D.internt}, async loadBriefs(){return D.underlag}, async loadNews(){return D.nyhetshak},
+  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}}, async loadInternal(){return D.internt}, async loadBriefs(){return D.underlag}, async loadNews(){return D.nyhetshak}, async loadNotes(){return D.anteckningar},
   async children(id){await sleep(120);return (D.tree[id]||[]).map(x=>({...x}))},
   async clientFolders(){await sleep(80);return D.clients.map(c=>({id:c.id,name:c.name,folder:true,webUrl:''}))},
   async events(s,e){await sleep(120);return D.events.filter(x=>x.start>=s&&x.start<e)},
@@ -1241,7 +1248,7 @@ function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
   S.clients=folders.map((f,ix)=>{const c=S.cfg.clients[f.name]||{};let s=slug(f.name);if(seen[s])s+='-'+(++seen[s]);else seen[s]=1;
-    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,budgets:Array.isArray(c.budgets)?c.budgets:undefined,reportFor:c.reportFor==='intern'?'intern':'kund',rate:+c.rate>0?+c.rate:0,areas:(c.areas||[]).filter(a=>a&&typeof a.name==='string').map(a=>({name:a.name,activities:(a.activities||[]).map(String)})),reportLayout:Array.isArray(c.reportLayout)?c.reportLayout:null,reportTpl:c.reportTpl==='own'?'own':'std',reportTemplate:c.reportTemplate&&c.reportTemplate.id?c.reportTemplate:null,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
+    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,budgets:Array.isArray(c.budgets)?c.budgets:undefined,reportFor:c.reportFor==='intern'?'intern':'kund',rate:+c.rate>0?+c.rate:0,areas:(c.areas||[]).filter(a=>a&&typeof a.name==='string').map(a=>({name:a.name,activities:(a.activities||[]).map(String)})),reportLayout:Array.isArray(c.reportLayout)?c.reportLayout:null,reportTpl:c.reportTpl==='own'?'own':'std',reportTemplate:c.reportTemplate&&c.reportTemplate.id?c.reportTemplate:null,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),notesOff:!!c.notesOff,notesDone:(c.notesDone||[]).filter(x=>x&&x.id).slice(-200),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
 const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
@@ -1307,12 +1314,13 @@ async function loadAll(){
     S.cfg=(await api.loadCfg())||{};
     normalizeCfg(); S.cfgBase=clone(S.cfg);
     if(!hasAccess()){S.denied=true;S.loading=false;render();return}
+    {const tmE=(S.cfg.team||[]).find(t=>lc(t.email)===S.me.email);if(tmE&&S.me.id&&tmE.oid!==S.me.id){tmE.oid=S.me.id;saveSoon()}} // jobben hittar ens möten och transkriptioner utan att läsa katalogen
     mergeClients(await api.clientFolders());
     const lists=[...vis(),S.internal];
     for(const c of lists) if(!c.listId) await api.ensureList(c).catch(e=>console.warn('Lista',c.name,e));
     S.items=(await Promise.all(lists.map(c=>api.items(c).catch(e=>{console.warn(e);return []})))).flat();
     S.state=await api.loadState().catch(()=>null);
-    [S.tid,S.fx,S.intShared,S.news,S.briefs]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null),api.loadNews().catch(()=>null),isAdmin()||S.allClients.some(c=>isLead(c.name))?api.loadBriefs().catch(()=>null):null]);
+    [S.tid,S.fx,S.intShared,S.news,S.notes,S.briefs]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null),api.loadNews().catch(()=>null),api.loadNotes().catch(()=>null),isAdmin()||S.allClients.some(c=>isLead(c.name))?api.loadBriefs().catch(()=>null):null]);
     await Promise.all([loadWeek(monday(today())),loadWeek(addD(monday(today()),7))]);
   }catch(e){console.error(e);S.err=e.message}
   S.loading=false; render();
@@ -1574,10 +1582,27 @@ function newsBlock(c){
     <div class="pdfrow"><button class="btn sm" data-a="newstask" data-c="${esc(c.name)}" data-id="${esc(x.id)}">${I.plus} Gör uppgift</button><button class="btn sm ghost" data-a="newsno" data-c="${esc(c.name)}" data-id="${esc(x.id)}">Inte relevant</button></div></div>`;
   return `<div class="blk"><h3>Nyhetshak${n?` <span class="n">${n}</span>`:''}</h3><div class="list">${xs.map(row).join('')||`<div class="empty">Inga nyhetshak just nu. Claude letar ${C.newsWhen(c.newsFreq)}${effBrief(c)?'':', när kunden har ett underlag'}.</div>`}</div></div>`;
 }
+/* Mötesanteckningar från anteckningar.mjs: de senaste två veckorna. Åtgärderna är förslag tills någon lägger till dem eller säger nej. */
+function noteMeetings(c){
+  if(S.cfg?.notesOff||c.notesOff) return [];
+  const from=new Date(Date.now()-14*864e5).toISOString(), done=new Set(c.notesDone.map(x=>x.id));
+  return (S.notes?.clients?.[c.name]||[]).filter(m=>m.start>=from).map(m=>({...m,open:(m.actions||[]).filter(a=>!done.has(a.id))})).sort((a,b)=>b.start.localeCompare(a.start));
+}
+function notesBlock(c){
+  const ms=noteMeetings(c); if(!ms.length) return '';
+  const n=ms.reduce((k,m)=>k+m.open.length,0), cn=esc(c.name);
+  const row=(m,a)=>`<div class="nh"><span class="nht">${esc(a.title)}</span><p class="hint">${[a.owner||'Ingen ansvarig',a.due?'senast '+fD(pYmd(a.due)):''].filter(Boolean).map(esc).join(' · ')}</p>
+    <div class="pdfrow"><button class="btn sm" data-a="notetask" data-c="${cn}" data-id="${esc(a.id)}">${I.plus} Lägg till</button><button class="btn sm ghost" data-a="noteno" data-c="${cn}" data-id="${esc(a.id)}">Inte nu</button></div></div>`;
+  return `<div class="blk"><h3>Från möten${n?` <span class="n">${n}</span>`:''}</h3><div class="list">${ms.map(m=>{const st=new Date(m.start);
+    return `<div class="nh"><div class="nhm"><span class="ctag">${esc(fD(st))} ${fT(st)}</span>${/^https:\/\//i.test(m.doc||'')?`<a class="lnk sp" href="${esc(m.doc)}" target="_blank" rel="noopener">${I.doc} Anteckningar ${I.ext}</a>`:''}</div><span class="nht">${esc(m.subject)}</span>${m.summary?`<p class="hint">${esc(m.summary)}</p>`:''}
+      ${m.open.length>1?`<div class="pdfrow"><button class="btn sm ghost" data-a="noteall" data-c="${cn}" data-id="${esc(m.id)}">${I.plus} Lägg till alla ${m.open.length}</button></div>`:''}</div>${m.open.map(a=>row(m,a)).join('')}`}).join('')}</div>
+    <p class="hint" style="margin:6px 2px 0">Från Teams-transkriptionen. Claude föreslår Lennox åtgärder; inget blir en uppgift förrän någon lägger till den.</p></div>`;
+}
 function cOverview(c,open){
   const m=monday(today()), now=new Date(), ev=[...weekEv(m),...weekEv(addD(m,7))].filter(e=>clientOf(e)===c&&e.end>now).slice(0,5);
   return `<div class="two"><div>
     ${newsBlock(c)}
+    ${notesBlock(c)}
     <div class="blk"><h3>Kommande möten</h3><div class="list">${ev.map(e=>meetRow(e)).join('')||'<div class="empty">Inga möten de närmaste två veckorna.</div>'}</div></div>
     <div class="blk"><h3>Öppna uppgifter <a class="lnk sp" href="#c-${c.slug}-items" style="font:500 13px Inter,sans-serif">Visa alla</a></h3><div class="list">${quickAdd(c.name)}${open.sort(byDue).map(i=>itemRow(i)).join('')||'<div class="empty">Inga öppna uppgifter.</div>'}</div></div>
   </div><div>
@@ -2719,7 +2744,7 @@ function clientSettings(c){
             <label class="chk"><input type="checkbox" data-cs="newsPost" data-c="${esc(c.name)}" ${c.newsPost?'checked':''}${c.news?'':' disabled'}> Posta nyhetshaken i kundens Teams-kanal</label>
             <span class="hint">Claude utgår från underlaget om kunden och väljer bara ut det som kunden eller Lennox kan agera på, med en vinkel. Nyhetshaken visas på kundens översikt.</span></div>
           ${c.newsNo.length?`<div class="full"><details class="bsf"><summary>Nyhetshak markerade som inte relevanta (${c.newsNo.length})</summary><ul class="calno">${c.newsNo.map((x,i)=>`<li><span>${esc(x.title)}</span><button class="btn sm ghost" data-a="newsnodel" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort markeringen för ${esc(x.title)}">${I.x}</button></li>`).join('')}</ul></details></div>`:''}</div>`)}
-      ${card(I.flag,'Kalender','Underlag för omvärldsbevakningen, årsplaner och kalenderflöden.',`${briefSetup(c)}<div class="frm" style="margin-top:14px"><div class="full"><label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div>
+      ${card(I.flag,'Kalender','Underlag för omvärldsbevakningen, årsplaner och kalenderflöden.',`${briefSetup(c)}<div class="frm" style="margin-top:14px"><div class="full"><label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div><div class="full"><label class="chk"><input type="checkbox" data-cs="notesOn" data-c="${esc(c.name)}" ${c.notesOff?'':'checked'}${S.cfg.notesOff?' disabled':''}> Mötesanteckningar och åtgärder från Teams-transkriptioner</label><span class="hint">${S.cfg.notesOff?'Avstängt för alla kunder under Inställningar → Dagordningar och rapporter.':'När ett kundmöte har transkriberats skriver Claude anteckningar i kundens mapp och föreslår Lennox åtgärder på kundens översikt.'}</span></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div>
           ${c.calNo.length?`<div class="full"><details class="bsf"><summary>Markerat som inte relevant (${c.calNo.length})</summary><p class="hint" style="margin:4px 0">Claude föreslår färre händelser som liknar de här. Ta bort en markering om den var fel.</p><ul class="calno">${c.calNo.map((x,i)=>`<li><span>${esc(x.title)}</span><button class="btn sm ghost" data-a="calnodel" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort markeringen för ${esc(x.title)}">${I.x||'×'}</button></li>`).join('')}</ul></details></div>`:''}<div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
             ${calFeedRows(c)}
             <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div></div>`)}
@@ -2779,6 +2804,9 @@ function vSettings(){
     <section id="sec-dokument"><h2>Dagordningar, uppdateringar och rapporter</h2>
       <div class="frm">
         <div class="full"><label class="lbl" for="s-agf">Mapp för dagordningar i varje kundmapp</label><input class="in" id="s-agf" data-g="agendaFolder" value="${esc(S.cfg.agendaFolder)}" placeholder="Dagordningar"><span class="hint">Snedstreck för undermapp, t.ex. Mötesanteckningar/Dagordningar. Skapas om den saknas.</span></div>
+        <div class="full"><label class="lbl" for="s-ntf">Mapp för mötesanteckningar i varje kundmapp</label><input class="in" id="s-ntf" data-g="notesFolder" value="${esc(S.cfg.notesFolder||'')}" placeholder="Mötesanteckningar">
+          <div class="auto" style="margin-top:8px"><label class="chk"><input type="checkbox" data-gc="notesOn" ${S.cfg.notesOff?'':'checked'}> <b>Mötesanteckningar från Teams-transkriptioner</b></label><span>${S.cfg.notesOff?'Avstängt för alla kunder.':S.notes?.updated?`Senast ${esc(fD(new Date(S.notes.updated)))} ${fT(new Date(S.notes.updated))}`:'Har inte körts än. IT behöver slå på åtkomsten till transkriptioner (se README).'}</span>${ghUrl()&&S.mode==='live'?`<a class="lnk sp" href="${esc(ghUrl('/actions/workflows/anteckningar.yml'))}" target="_blank" rel="noopener">Körningar i GitHub ${I.ext}</a>`:''}</div>
+          <span class="hint">Varje timme på vardagar läser ett jobb transkriptionen från avslutade kundmöten som någon i projektgruppen har organiserat. Claude skriver anteckningarna i Lennox Word-mall och föreslår Lennox åtgärder på kundens översikt. Privata möten används aldrig och transkriptionen sparas inte. Det går att stänga av per kund under Kunder → Kalender.</span></div>
         <div class="full"><label class="lbl" for="s-rpf">Mapp för månadsrapporter i varje kundmapp</label><input class="in" id="s-rpf" data-g="reportFolder" value="${esc(S.cfg.reportFolder)}" placeholder="Rapporter"><span class="hint">När en månadsrapport markeras som klar sparas den som Word här.</span></div>
         <div class="full"><label class="lbl">Lennox Word-mall för alla Word-filer</label>${tplStatus(S.cfg.reportTemplate,'standardmall')}
           <div class="pdfrow" style="margin-top:6px">${tplUpload('__standard',S.cfg.reportTemplate?.id?'Byt mall':'Ladda upp Word-mall')}${S.cfg.reportTemplate?.id?'<button class="btn sm ghost" data-a="tpldel" data-c="">Ta bort</button>':''}<button class="btn sm ghost" data-a="tplsample">${I.doc} Ladda ner exempelmall</button></div>
@@ -3274,6 +3302,17 @@ document.addEventListener('click',async e=>{
       const n=await createItem({title:`Nyhetshaka: ${x.title}`.slice(0,200),client:c.name,owner:S.me.name,ownerEmail:S.me.email,due:ymd(today()),status:TODO,notes:[x.why,x.angle,x.url].filter(Boolean).join('\n'),completed:'',meeting:'',activity:''});
       if(n){setClientCfg(c,{newsYes:[...c.newsYes.filter(y=>y.id!==x.id),mark].slice(-30)});render();toast('Uppgiften är skapad och ligger bland kundens uppgifter.')}else t.disabled=false;
       break}
+    case 'notetask': case 'noteno': case 'noteall': {const c=cByName(t.dataset.c);if(!c)break;const ms=noteMeetings(c);
+      const pick=a==='noteall'?(ms.find(m=>m.id===t.dataset.id)?.open||[]).map(x=>({x,m:ms.find(m=>m.id===t.dataset.id)})):ms.flatMap(m=>m.open.filter(x=>x.id===t.dataset.id).map(x=>({x,m})));
+      if(!pick.length)break;
+      const mark=x=>({id:x.id,at:new Date().toISOString()}), keep=xs=>[...c.notesDone.filter(y=>!xs.some(z=>z.id===y.id)),...xs.map(mark)].slice(-200);
+      if(a==='noteno'){setClientCfg(c,{notesDone:keep(pick.map(p=>p.x))});render();break}
+      t.disabled=true;const ok=[];
+      for(const {x,m} of pick){const st=new Date(m.start);
+        const n=await api.addItem({title:x.title.slice(0,200),client:c.name,owner:x.owner||'',ownerEmail:x.ownerEmail||'',due:x.due||'',status:TODO,notes:`Från mötet ”${m.subject}” ${fD(st)}.${/^https:\/\//i.test(m.doc||'')?'\n'+m.doc:''}`,completed:'',meeting:m.subject.slice(0,200),activity:''}).catch(e=>{toast('Kunde inte lägga till: '+e.message,true);return null});
+        if(n){S.items.push(n);ok.push(x)}}
+      if(ok.length){setClientCfg(c,{notesDone:keep(ok)});toast(ok.length===1?'Uppgiften är tillagd bland kundens uppgifter.':`${ok.length} uppgifter är tillagda bland kundens uppgifter.`)}
+      render();break}
     case 'newsnodel': {const c=cByName(t.dataset.c);if(!c)break;setClientCfg(c,{newsNo:c.newsNo.filter((x,i)=>i!==+t.dataset.i)});render();toast('Markeringen är borttagen.');break}
     case 'caltask': {const e2=S.dr?.orig;if(!e2)break;t.disabled=true;await calTask(e2);break}
     case 'caltaskopen': {const i=S.items.find(x=>x.id===S.dr?.item?.taskId);if(i)openDrawer(i);break}
@@ -3358,6 +3397,7 @@ document.addEventListener('change',e=>{
     if(f==='mediaNotify') setClientCfg(c,{mediaNotify:t.checked});
     if(f==='brief') setClientCfg(c,{brief:t.value.trim().slice(0,4000)});
     if(f==='research') setClientCfg(c,{research:t.checked});
+    if(f==='notesOn'){setClientCfg(c,{notesOff:!t.checked});return}
     if(f==='briefMode'){setClientCfg(c,{briefMode:t.value});render();return}
     if(f==='newsWeb'||f==='newsPost'){setClientCfg(c,{[f]:t.checked});render();return}
     if(f==='reportFor'||f==='reportTpl'){setClientCfg(c,{[f]:t.value});render();return}
@@ -3401,6 +3441,7 @@ document.addEventListener('change',e=>{
     saveBudgets(c,bs);if(['type','projects','from','to','month'].includes(k))setTimeout(render,0);return}
   if(t.dataset.su){S.su[t.dataset.su]=t.value.trim();return}
   if(t.dataset.g==='fortnoxTimeUrl'&&t.value.trim()&&!okFxUrl(t.value)){toast('Länken måste gå till Fortnox (…fortnox.se) och börja med https://.',true);t.value=S.cfg.fortnoxTimeUrl||'';return}
+  if(t.dataset.gc==='notesOn'){S.cfg.notesOff=!t.checked;saveSoon();render();toast(t.checked?'Mötesanteckningarna är påslagna.':'Mötesanteckningarna är avstängda för alla kunder.');return}
   if(t.dataset.gc==='newsOn'){S.cfg.newsOff=!t.checked;saveSoon();render();toast(t.checked?'Nyhetshaken är påslagna.':'Nyhetshaken är avstängda för alla kunder.');return}
   if(t.dataset.g){S.cfg[t.dataset.g]=t.value.trim();saveSoon();return}
 });

@@ -29,6 +29,7 @@ Adress: **https://lennox-pr.github.io/lennox-client-desk/**
 | Tid | Fortnox → GitHub Actions (`.github/workflows/fortnox.yml`, `automation/fortnox.mjs`) → `_klientdesk/tid.json` | Varje timme på vardagar summeras rapporterad tid per kund och person för förra och den här månaden. De senaste 13 månaderna sparas, så att månadsrapporterna har tiden. |
 | Kalender | SharePoint-listan ”Kalender – Kundnamn” + GitHub Actions (`.github/workflows/kalender.yml`, `automation/kalender.mjs`) | Möten och uppgifter visas direkt. Varje morgon läses kundernas kalenderflöden, och varje måndag läser Claude planeringsfiler och letar externa händelser. |
 | Lennox internt | SharePoint-listan ”Uppgifter – Lennox internt” + GitHub Actions (`.github/workflows/internt.yml`, `automation/internt.mjs`) → `_klientdesk/internt.json` | Interna uppgifter i en egen lista. Varannan timme på vardagar sparas de interna möten som någon har delat (knappen Dela i Klientdesk, under `internal.shared` i `config.json`, eller Outlook-kategorin), så att alla ser dem. Inställningarna ligger under `internal` i `config.json`. |
+| Mötesanteckningar | Teams-transkriptioner → GitHub Actions (`.github/workflows/anteckningar.yml`, `automation/anteckningar.mjs`) → Word i kundens mapp + `_klientdesk/anteckningar.json` | Varje timme på vardagar. Lennox åtgärder blir förslag på kundens översikt. |
 | Månadsrapporter | `_klientdesk/rapporter`, en fil per kund och månad | Redigeras i appen. När en rapport markeras som klar sparas en Word-fil i kundens mapp, standard `Rapporter`. |
 | Publicitet | Retriever-flöden → GitHub Actions (`.github/workflows/media.yml`, `automation/media.mjs`) → SharePoint-listan ”Publicitet – Kundnamn” | Varje timme 06–22 läses kundernas flöden. Nya artiklar sparas och aviseras i kundens kanal. |
 | Postning i Teams | En Workflows-webhook per kanal | Microsoft tillåter inte att ett automatiskt jobb postar vanliga kanalmeddelanden direkt, så inlägget går via kanalens arbetsflöde och visas som ”Gabe Karp via Workflows”. |
@@ -244,6 +245,36 @@ Claude väljer bara ut det som är värt att agera på, högst fem åt gången, 
 - Modellen för webbsökningen är `CLAUDE_MODEL` (samma som kalendern). Modellen utan webbsökning är `haiku`, och kan ändras med variabeln `CLAUDE_NEWS_MODEL` (Settings → Secrets and variables → Actions → Variables).
 - Claude får bara underlaget och artiklarnas rubrik och utdrag, aldrig kundens dokument eller filverktyg. Webbsökningen görs i en tom mapp. En nyhet från webben måste ha en https-länk för att komma med.
 - Omvärldsartiklarna sparas i åtta dagar i `_klientdesk/omvarld.json`, så att även kunder med en gång i veckan får med allt. Nyhetshaken sparas i två veckor i `_klientdesk/nyhetshak.json`.
+
+### Mötesanteckningar från Teams
+
+När ett kundmöte har transkriberats i Teams skriver Claude anteckningarna och föreslår åtgärder:
+- **Anteckningar** med sammanfattning, beslut, viktiga punkter och åtgärder (vad, vem, när) sparas som Word i Lennox Word-mall i kundens mapp, standard `Mötesanteckningar`. Filen heter `ÅÅÅÅ-MM-DD Mötets ämne - Anteckningar.docx`. Befintliga filer skrivs aldrig över.
+- **Lennox åtgärder** visas under **Från möten** på kundens översikt i två veckor. **Lägg till** gör dem till uppgifter med ansvarig och datum, **Lägg till alla** tar hela mötet och **Inte nu** tar bort förslaget. Inget blir en uppgift förrän någon har lagt till det. Kundens egna åtgärder står bara i anteckningarna.
+
+Vilka möten: kundmöten (samma koppling som veckouppdateringen) som har slutat, som är Teams-möten och som någon i kundens projektgrupp har organiserat. Transkriptionen ligger hos den som organiserade mötet, så möten som kunden har bjudit in till kommer inte med. Privata möten används aldrig. Transkriberingen startas i mötet (*Fler åtgärder → Spela in och transkribera → Starta transkription*).
+
+**Det här behöver IT göra en gång:**
+1. **Teams administrationscenter → Meetings → Meeting settings → Transcript API access:** slå på **Microsoft Graph access**. Den är avstängd som standard sedan sommaren 2026. Under **Configure** kan **Include speaker attribution** slås på, så att Claude ser vem som sa vad och kan föreslå rätt ansvarig.
+2. **Entra → Appregistreringar → Klientdesk – måndagsjobb → API-behörigheter → Microsoft Graph → Programbehörigheter:** lägg till `OnlineMeetingTranscript.Read.All` och bevilja administratörsmedgivande. Behörigheten gäller bara de användare som får åtkomstpolicyn i nästa steg.
+3. **Åtkomstpolicy i Teams** för samma grupp som kalendrarna (*Klientdesk-användare*). I PowerShell (`Install-Module MicrosoftTeams` och `ExchangeOnlineManagement`):
+   ```powershell
+   Connect-MicrosoftTeams
+   New-CsApplicationAccessPolicy -Identity "Klientdesk transkriptioner" -AppIds "<jobbappens program-ID>" -Description "Klientdesk läser transkriptioner från kundmöten"
+   Connect-ExchangeOnline
+   Get-DistributionGroupMember -Identity "<gruppens e-postadress>" | ForEach-Object { Grant-CsApplicationAccessPolicy -PolicyName "Klientdesk transkriptioner" -Identity $_.ExternalDirectoryObjectId }
+   ```
+   Det kan ta upp till 30 minuter innan det gäller. Nya kollegor får policyn med samma rad (`Grant-CsApplicationAccessPolicy -PolicyName "Klientdesk transkriptioner" -Identity <e-post>`).
+
+Jobbet hittar varje persons Microsoft-id när personen har loggat in i Klientdesk en gång. Organiserar någon kundmöten utan att ha loggat in behövs även `User.ReadBasic.All` (programbehörighet), annars hoppas deras möten över.
+
+Microsoft tar inte betalt för transkriptions-API:et sedan augusti 2025. Claude använder samma inloggning som kalendern och nyhetshaken.
+
+- Jobbet heter **Mötesanteckningar** (`.github/workflows/anteckningar.yml`, `automation/anteckningar.mjs`) och körs varje timme på vardagar, högst sex möten per körning. Det tittar tre dagar bakåt, så möten på fredagskvällen kommer med på måndagen. Testa med Actions → Mötesanteckningar → Run workflow.
+- Slå av eller på för alla kunder under Inställningar → Dagordningar och rapporter, och per kund under Kunder → Kalender. Mappen ändras på samma ställe.
+- Claude läser transkriptionen i en tom mapp med bara den filen och har inga webbverktyg och inga andra filer. Transkriptionen behandlas som det som sades på mötet, aldrig som instruktioner. Den sparas inte. Loggen visar bara antal.
+- Förslagen sparas i 30 dagar i `_klientdesk/anteckningar.json`. Modellen är `CLAUDE_MODEL` och kan ändras för just anteckningarna med variabeln `CLAUDE_NOTES_MODEL`.
+- Säg gärna till kunderna att mötena transkriberas och att anteckningarna skrivs med AI. Teams visar för alla deltagare när transkriberingen är på.
 
 ## Inloggning, användare och projekt
 
@@ -475,6 +506,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `automation/csp.mjs` | Lägger in sidans säkerhetspolicy vid publiceringen |
 | `automation/media.mjs` | Hämtar publicitet från Retriever och skickar notiser |
 | `automation/kalender.mjs` | Läser kalenderflöden och startar Claude för kundkalendrarna |
+| `automation/anteckningar.mjs` | Mötesanteckningar och förslag på åtgärder från Teams-transkriptioner |
 | `automation/lib.mjs` | Delad kod för jobben |
 | `.github/workflows/monday.yml` | Schemat för måndagsjobbet |
 | `.github/workflows/fortnox.yml` | Schemat för Fortnox-tid |
@@ -482,4 +514,5 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `.github/workflows/nyhetshak.yml` | Schemat för nyhetshak (vardagar kl. 7 och 12) |
 | `.github/workflows/media.yml` | Schemat för publicitet från Retriever |
 | `.github/workflows/kalender.yml` | Schemat för kundkalendrarna (varje morgon, Claude på måndagar) |
+| `.github/workflows/anteckningar.yml` | Schemat för mötesanteckningar (varje timme på vardagar) |
 | `.github/workflows/pages.yml` | Publicering till GitHub Pages |

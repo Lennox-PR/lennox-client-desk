@@ -1,0 +1,49 @@
+name: Mötesanteckningar
+
+on:
+  schedule:
+    # Varje timme på vardagar, ungefär 07:40–18:40 svensk vintertid. Möten som slutat och har en transkription i Teams.
+    - cron: '40 6-17 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # federerad inloggning mot Microsoft, ingen lagrad hemlighet
+
+concurrency:
+  group: anteckningar
+  cancel-in-progress: false
+
+jobs:
+  anteckningar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Europe/Stockholm
+      # Fast version, så att en ny eller kapad version inte körs automatiskt. Höj medvetet efter att ha läst ändringarna.
+      CLAUDE_CODE_VERSION: 2.1.352
+      HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+      - name: Installera
+        working-directory: automation
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Installera Claude Code
+        if: env.HAS_CLAUDE == 'true'
+        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" --no-audit --no-fund
+      - name: Mötesanteckningar
+        working-directory: automation
+        run: node anteckningar.mjs
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          CLAUDE_NOTES_MODEL: ${{ vars.CLAUDE_NOTES_MODEL }}
