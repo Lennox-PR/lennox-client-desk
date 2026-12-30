@@ -697,10 +697,10 @@ const live = {
   async children(itemId){return (await gAll(`/drives/${S.site.driveId}/items/${itemId}/children?$top=200&$select=${itemSel}`)).map(mapItem)},
   async clientFolders(){return (await this.children(S.site.rootId)).filter(f=>f.folder&&!/^[_.]/.test(f.name))},
   async events(start,end){
-    const sel='id,iCalUId,subject,start,end,isAllDay,isCancelled,attendees,organizer,location,onlineMeeting,seriesMasterId,webLink,responseStatus,categories';
+    const sel='id,iCalUId,subject,start,end,isAllDay,isCancelled,attendees,organizer,location,onlineMeeting,seriesMasterId,webLink,responseStatus,categories,sensitivity';
     const v=await gAll(`/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$top=200&$select=${sel}&$orderby=start/dateTime`);
     return v.filter(e=>!e.isCancelled&&!e.isAllDay&&e.responseStatus?.response!=='declined').map(e=>({
-      id:e.id,key:e.seriesMasterId||e.id,uid:e.iCalUId||e.id,subject:e.subject||'(Utan rubrik)',categories:e.categories||[],organizerEmail:(e.organizer?.emailAddress?.address||'').toLowerCase(),
+      id:e.id,key:e.seriesMasterId||e.id,uid:e.iCalUId||e.id,subject:e.subject||'(Utan rubrik)',categories:e.categories||[],private:e.sensitivity==='private',organizerEmail:(e.organizer?.emailAddress?.address||'').toLowerCase(),
       start:new Date(e.start.dateTime.slice(0,19)+'Z'),end:new Date(e.end.dateTime.slice(0,19)+'Z'),
       attendees:(e.attendees||[]).map(a=>({name:a.emailAddress?.name||a.emailAddress?.address||'',email:(a.emailAddress?.address||'').toLowerCase()})),
       organizer:e.organizer?.emailAddress?.name||'',location:e.location?.displayName||'',join:e.onlineMeeting?.joinUrl||'',web:e.webLink||''
@@ -844,6 +844,7 @@ function demoData(){
     E(w,2,15,0,45,'Pitchgenomgång',[team[1],team[2],team[3]],'Lennox kontor','pitch');
     E(w,0,9,0,30,'Byråmöte',[team[1],team[2],team[3]],'Lennox kontor','byra',['Lennox internt']);
     if(!w)E(w,2,16,30,30,'Avstämning Gabe och Elin',[team[1]],'Lennox kontor','1on1');
+    if(w){E(w,1,16,0,30,'Lönesamtal Johan',[team[2]],'Lennox kontor','lon');ev[ev.length-1].private=true}
     E(w,3,11,0,60,w?'Nordkap – uppföljning krisövning':'Nordkap – pressplan Q1',A('f1','Elin Berg','Johan Lind'));
     if(!w)E(w,3,14,0,30,'Introsamtal – Stadsodling',A('f4'));
     E(w,4,10,0,45,w?'Brightwater – januarirapport':'Brightwater – månadsrapport',A('f3','Sara Ek'),'Microsoft Teams-möte','bw-report');
@@ -1104,7 +1105,25 @@ const bySlug = s=>s===INT_SLUG?S.internal:S.clients.find(x=>x.slug===s);
 const intDomains = ()=>C.internalDomains([...(S.cfg?.team||[]),{email:S.me?.email}],icfg().domains);
 /* Internt möte: bara byråns egna domäner med, och inte kopplat till någon kund (t.ex. via kundens nyckelord). */
 const isInternalMeeting = e=>!clientOf(e)&&C.isInternalMeeting(e,intDomains());
-const isSharedMeeting = e=>C.hasCategory(e,intCategory());
+/* Ett internt möte delas med alla på två sätt: knappen Dela med alla i Klientdesk (sparas under internal.shared i
+   config.json, en hel serie eller ett enskilt möte) eller Outlook-kategorin. Privata möten delas aldrig. */
+const sharedCfg = ()=>icfg().shared||{};
+const shareKey = e=>e.key&&e.key!==e.id?'s:'+e.key:'u:'+e.uid;
+const sharedUids = ()=>new Set([...Object.values(sharedCfg()).flatMap(v=>(v.occ||[]).map(o=>o.uid)),...(S.intShared?.meetings||[]).map(x=>x.uid)].filter(Boolean));
+const sharedVia = e=>{if(e.private)return '';if(C.hasCategory(e,intCategory()))return 'outlook';const sh=sharedCfg();return sh[shareKey(e)]||sh['u:'+e.uid]||sharedUids().has(e.uid)?'desk':''};
+const isSharedMeeting = e=>!!sharedVia(e);
+function toggleShare(e,on){
+  if(!e||e.private) return;
+  const sh=clone(sharedCfg()), k=shareKey(e), series=k.startsWith('s:');
+  if(on){
+    const occ=(series?intMine().filter(x=>x.key===e.key):[e]).map(x=>({uid:x.uid,start:x.start.toISOString(),end:x.end.toISOString()}));
+    sh[k]={subject:e.subject,organizer:e.organizer||'',series:series?e.key:'',uid:series?'':e.uid,occ,by:lc(S.me.email),byName:S.me.name||'',at:new Date().toISOString()};
+  } else {delete sh[k];delete sh['u:'+e.uid];for(const [kk,v] of Object.entries(sh)) if((v.occ||[]).some(o=>o.uid===e.uid)) delete sh[kk]}
+  const old=addD(new Date(),-1);
+  for(const [kk,v] of Object.entries(sh)) if(!v.series&&(v.occ||[]).every(o=>new Date(o.end)<old)) delete sh[kk];
+  setClientCfg(S.internal,{shared:sh}); render();
+  toast(on?(series?'Alla tillfällen av mötet syns nu för alla under Lennox internt.':'Mötet syns nu för alla under Lennox internt.'):'Mötet delas inte längre.');
+}
 function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
@@ -1369,13 +1388,20 @@ function intMine(){const m=monday(today()),now=new Date();return [...weekEv(m),.
 function intShared(){
   const now=new Date(), until=addD(today(),15), seen=new Set(), out=[];
   const add=x=>{const k=x.uid||(x.subject+'|'+(+x.start));if(seen.has(k))return;seen.add(k);out.push(x)};
+  const own=new Set(intMine().map(e=>e.uid));
   for(const e of intMine().filter(isSharedMeeting)) add({uid:e.uid,subject:e.subject,start:e.start,end:e.end,organizer:e.organizer,web:e.web,mine:true});
-  for(const x of S.intShared?.meetings||[]){const st=new Date(x.start),en=new Date(x.end);if(!(en>now&&st<until))continue;add({uid:x.uid,subject:x.subject||'(Utan rubrik)',start:st,end:en,organizer:x.organizer||'',web:'',mine:false})}
+  for(const v of Object.values(sharedCfg())) for(const o of v.occ||[]){const st=new Date(o.start),en=new Date(o.end);if(en>now&&st<until)add({uid:o.uid,subject:v.subject||'(Utan rubrik)',start:st,end:en,organizer:v.organizer||'',web:'',mine:own.has(o.uid)})}
+  for(const x of S.intShared?.meetings||[]){const st=new Date(x.start),en=new Date(x.end);if(!(en>now&&st<until))continue;add({uid:x.uid,subject:x.subject||'(Utan rubrik)',start:st,end:en,organizer:x.organizer||'',web:'',mine:own.has(x.uid)})}
   return out.sort((a,b)=>a.start-b.start);
 }
-const intRow = e=>`<div class="row mt"><time>${esc(fD(e.start))} · ${fT(e.start)}</time><span class="t">${esc(e.subject)}</span>${isSharedMeeting(e)?`<span class="tag" title="Har kategorin ${esc(intCategory())} i Outlook, så alla ser det">Delat</span>`:''}${e.organizer&&e.organizer!==S.me.name?`<span class="m">${esc(e.organizer)}</span>`:''}${S.mode==='live'&&e.web?`<a class="lnk" href="${esc(e.web)}" target="_blank" rel="noopener">Outlook ${I.ext}</a>`:''}</div>`;
+const shareCell = e=>{const v=sharedVia(e), series=e.key&&e.key!==e.id;
+  if(e.private) return '<span class="tag" title="Markerat som privat i Outlook. Privata möten delas aldrig.">Privat</span>';
+  if(v==='outlook') return `<span class="tag" title="Har kategorin ${esc(intCategory())} i Outlook, så alla ser det. Ta bort kategorin i Outlook för att sluta dela.">Delat i Outlook</span>`;
+  if(v==='desk') return `<button class="btn sm ghost" data-a="ishare" data-ev="${esc(e.id)}" data-on="0" title="Alla ser mötet under Lennox internt. Klicka för att sluta dela." aria-label="Delat med alla, klicka för att sluta dela">${I.check} Delat</button>`;
+  return `<button class="btn sm" data-a="ishare" data-ev="${esc(e.id)}" data-on="1" title="${series?'Delar alla tillfällen av mötesserien':'Delar mötet'} med alla i Klientdesk">Dela</button>`};
+const intRow = e=>`<div class="row mt"><time>${esc(fD(e.start))} · ${fT(e.start)}</time><span class="t">${esc(e.subject)}</span>${shareCell(e)}${e.organizer&&e.organizer!==S.me.name?`<span class="m">${esc(e.organizer)}</span>`:''}${S.mode==='live'&&e.web?`<a class="lnk" href="${esc(e.web)}" target="_blank" rel="noopener">Outlook ${I.ext}</a>`:''}</div>`;
 const sharedRow = x=>`<div class="row mt"><time>${esc(fD(x.start))} · ${fT(x.start)}</time><span class="t">${esc(x.subject)}</span>${x.mine?'':'<span class="tag">Du är inte inbjuden</span>'}${x.organizer?`<span class="m">${esc(x.organizer)}</span>`:''}</div>`;
-const intHowTo = ()=>`<div class="blk"><h3>Dela ett internt möte</h3><p class="hint">Interna möten (bara Lennox med) är privata: du ser bara dina egna, och de hamnar inte i någon veckouppdatering. Vill du att alla ska se ett möte, sätt kategorin <b>${esc(intCategory())}</b> på det i Outlook. Möten som är markerade som privata i Outlook delas aldrig. Delade möten från kollegornas kalendrar uppdateras några gånger om dagen.</p></div>`;
+const intHowTo = ()=>`<div class="blk"><h3>Dela ett internt möte</h3><p class="hint">Interna möten (bara Lennox med) är privata: du ser bara dina egna, och de hamnar inte i någon veckouppdatering. Vill du att alla ska se ett möte, klicka på <b>Dela</b> vid mötet under Mina interna möten. Är mötet återkommande delas alla tillfällen. Det går också att sätta kategorin <b>${esc(intCategory())}</b> på mötet i Outlook. Möten som är markerade som privata delas aldrig.</p></div>`;
 function iOverview(c,open){
   const sh=intShared().slice(0,6), mine=intMine().slice(0,6);
   return `<div class="two"><div>
@@ -2271,8 +2297,8 @@ function vSettings(){
         </div></div>`).join('')||'<p class="hint">Inga kundmappar hittades.</p>'}
     </section>
     <datalist id="fxlist">${(S.tid?.customers||[]).map(x=>`<option value="${esc(x.number)}">${esc(x.number)} – ${esc(x.name)}</option>`).join('')}</datalist>
-    <section><h2>${INT_NAME}</h2><p class="lead">Byråns egna uppgifter och möten. Alla användare ser de interna uppgifterna och kan lägga till nya. Interna möten, där bara Lennox är med, visas bara för den som är med på mötet. Sätter någon Outlook-kategorin nedan på ett möte syns det för alla under ${INT_NAME}.</p>
-      <div class="frm"><div><label class="lbl" for="s-icat">Outlook-kategori för delade möten</label><input class="in" id="s-icat" data-ig="category" value="${esc(icfg().category||'')}" placeholder="${INT_NAME}" autocomplete="off"><span class="hint">Skapa kategorin i Outlook med samma namn hos alla, och sätt den på möten som alla ska se. Möten som är markerade som privata delas aldrig.</span></div></div>
+    <section><h2>${INT_NAME}</h2><p class="lead">Byråns egna uppgifter och möten. Alla användare ser de interna uppgifterna och kan lägga till nya. Interna möten, där bara Lennox är med, visas bara för den som är med på mötet. Den som är med kan dela ett möte med alla med knappen <b>Dela</b> under ${INT_NAME}, eller genom att sätta Outlook-kategorin nedan på mötet.</p>
+      <div class="frm"><div><label class="lbl" for="s-icat">Outlook-kategori för delade möten (valfritt)</label><input class="in" id="s-icat" data-ig="category" value="${esc(icfg().category||'')}" placeholder="${INT_NAME}" autocomplete="off"><span class="hint">Skapa kategorin i Outlook med samma namn hos alla, och sätt den på möten som alla ska se. Möten som är markerade som privata delas aldrig.</span></div></div>
       <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="post" ${icfg().post?'checked':''}> Posta en intern veckouppdatering på måndagar</label></div>
       ${icfg().post?`<div class="frm" style="margin-top:8px"><div><label class="lbl" for="s-ihook">Workflows-webhook för den interna kanalen</label><input class="in" id="s-ihook" data-ig="webhook" value="${esc(icfg().webhook||'')}" placeholder="https://…" autocomplete="off"><span class="hint">Skapa arbetsflödet i den interna Teams-kanalen på samma sätt som för en kund. Inlägget tar med veckans interna uppgifter och de delade mötena.${icfg().webhook&&!C.okWebhook(icfg().webhook)?' <b>Adressen är inte en Teams-adress, så inget postas.</b>':''}</span></div></div>`:''}
       <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="time" ${icfg().time?'checked':''}> Visa intern tid från Fortnox</label></div>
@@ -2672,6 +2698,7 @@ document.addEventListener('click',async e=>{
     case 'refresh': refresh(); break;
     case 'filter': S.filter=t.dataset.f; render(); break;
     case 'new': newItem(t.dataset.client); break;
+    case 'ishare': toggleShare(ev,t.dataset.on==='1'); break;
     case 'open': {const i=S.items.find(x=>x.id===id);if(i)openDrawer(i);break}
     case 'st': {const i=S.items.find(x=>x.id===id);if(i)saveItem(i,{status:nextStatus(i.status)});break}
     case 'dclose': closeDrawer(); break;
