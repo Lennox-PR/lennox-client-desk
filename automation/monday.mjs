@@ -13,6 +13,8 @@ import { collectShared } from './internt.mjs';
 
 const require = createRequire(import.meta.url);
 const docx = require('docx');
+const PizZip = require('pizzip');
+const Docxtemplater = require('docxtemplater');
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export { readConfig };
 
@@ -108,13 +110,23 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
 
   /* ---- dagordningar ---- */
   const agendas = {}; let created = 0, errors = 0;
+  /* Lennox Word-mall (Inställningar › Dagordningar och rapporter). Utan mall, eller om den inte går att läsa, används Klientdesks layout. */
+  let tpl = null;
+  if (cfg.reportTemplate?.id) {
+    try { const r = await g(`/drives/${drive.id}/items/${encodeURIComponent(cfg.reportTemplate.id)}/content`, { json: false }); tpl = Buffer.from(await r.arrayBuffer()); }
+    catch { log('Lennox Word-mall gick inte att läsa – dagordningarna får Klientdesks layout. Ladda upp mallen igen under Inställningar › Dagordningar och rapporter.'); }
+  }
+  const agendaBuffer = async (m, c) => {
+    if (tpl) { try { return C.brandFill(PizZip, Docxtemplater, tpl, { label: 'Dagordning', title: m.title, subtitle: m.when, body: st => C.agendaOoxml(m, st), data: { kund: c.name }, now: now() }).generate({ type: 'nodebuffer', compression: 'DEFLATE' }); } catch { log('Lennox Word-mall gick inte att fylla i – en dagordning fick Klientdesks layout.'); } }
+    return docx.Packer.toBuffer(C.agendaDoc(docx, m));
+  };
   for (const c of clients) for (const e of byClient.get(c.name)) {
     const folder = c.agendaFolder || cfg.agendaFolder || 'Dagordningar', name = C.agendaName(e);
     try {
       const ex = await g(`/drives/${drive.id}/items/${c.id}:/${enc(folder + '/' + name)}?$select=webUrl`, { ok404: true });
       if (ex) { agendas[e.id] = ex.webUrl; continue; }
       if (dry) { created++; continue; }
-      const buf = await docx.Packer.toBuffer(C.agendaDoc(docx, C.agendaModel(e, c, items[c.name])));
+      const buf = await agendaBuffer(C.agendaModel(e, c, items[c.name]), c);
       const fid = await ensureFolder(c.id, folder);
       const r = await g(`/drives/${drive.id}/items/${fid}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', body: new Uint8Array(buf), headers: { 'Content-Type': DOCX }, ok409: true });
       agendas[e.id] = r.conflict ? (await g(`/drives/${drive.id}/items/${fid}:/${encodeURIComponent(name)}?$select=webUrl`)).webUrl : r.webUrl;

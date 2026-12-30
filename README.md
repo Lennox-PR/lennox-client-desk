@@ -313,7 +313,7 @@ Under **Månadsrapporter** i menyn ser du kunderna för en månad, och varje kun
 - **Följ med nästa månad**: ett avsnitt du har lagt till själv, till exempel *Projektledning och allmänt*, kan markeras så att det kopieras till nästa månads rapport, på samma ställe.
 
 **Egna Word-mallar.** Klientdesk har en egen layout, men ni kan ladda upp en Word-mall som fylls i automatiskt:
-- **Lennox standardmall** laddas upp under Inställningar → Dagordningar och rapporter och gäller alla kunder som inte har en egen. Ladda upp Lennox Word-mall (`.dotx`) som den är. Har mallen inga fält bygger Klientdesk rapporten av den: etikett, kundens namn som rubrik, månaden som underrubrik och sedan rapportens avsnitt med mallens rubriker, punktlistor, tabellstil och länkar. Datumväljaren i sidhuvudet får dagens datum.
+- **Lennox Word-mall** laddas upp under Inställningar → Dagordningar och rapporter. Den gäller **alla Word-filer** om inget annat är valt: månadsrapporter för kunder som inte har en egen mall, och dagordningar, både de du skapar i Klientdesk och de som måndagsjobbet skapar. Dagordningen får etiketten *Dagordning*, mötets ämne som rubrik och tiden som underrubrik, med mallens rubriker, numrerade lista och tabellstil. Utan mall, eller om mallen inte går att läsa, används Klientdesks egen layout. Ladda upp Lennox Word-mall (`.dotx`) som den är. Har mallen inga fält bygger Klientdesk rapporten av den: etikett, kundens namn som rubrik, månaden som underrubrik och sedan rapportens avsnitt med mallens rubriker, punktlistor, tabellstil och länkar. Datumväljaren i sidhuvudet får dagens datum.
 - **Egen mall för kunden** väljs under kundens Månadsrapport.
 - Börja med **Ladda ner exempelmall**: en Word-fil med alla delar på plats. Ändra typsnitt, färger, logotyp och ordning i Word och ladda upp den. **Testa mallen med den här månaden** fyller i den direkt.
 - Fälten skrivs inom klammerparenteser, till exempel `{kund}`, `{månad}`, `{sammanfattning}` och `{nästa_steg}`. Listor upprepas per rad med `{#uppgifter}`…`{/uppgifter}`, gärna i en tabellrad. `{#intern}`…`{/intern}` kommer bara med i interna rapporter och `{^intern}`…`{/intern}` bara i rapporter till kund. Alla fält står under *Fält du kan använda i en egen mall* i inställningarna.
@@ -421,7 +421,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 
 - Kanalerna måste ligga i samma Microsoft 365-organisation som du loggar in i.
 - Inställda, avböjda och heldagshändelser tas inte med. Det gör inte heller möten utan andra deltagare.
-- Befintliga dagordningar skrivs aldrig över.
+- Befintliga dagordningar skrivs aldrig över. Laddar ni upp en ny Lennox Word-mall gäller den för nya dagordningar.
 - *Åtgärder* heter numera *uppgifter*. Nya listor heter ”Uppgifter – Kundnamn”. Listor som redan fanns heter fortfarande ”Åtgärder – Kundnamn” i SharePoint och fungerar som förut, eftersom Klientdesk hittar listan på dess id och inte på namnet. Vill du byta namn på en sådan lista gör du det i SharePoint (listans inställningar → Listnamn, beskrivning och navigering), och fliken i Teams döper du om med **Byt namn**.
 - Sparade månadsrapporter behåller rubriken *Genomförda åtgärder* tills du klickar på **Hämta om** eller **Uppdatera siffror**, eller skriver om rubriken själv.
 - Jobben loggar in mot Microsoft utan lagrad hemlighet. Den federerade uppgiften i Entra är knuten till repots namn och grenen `main`, så om repot byter namn eller ägare måste uppgiften ändras.

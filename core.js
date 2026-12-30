@@ -908,6 +908,101 @@ Svara bara med underlaget.`;
     });
   }
 
+  /* ---------- Lennox Word-mall ----------
+     Alla Word-filer (månadsrapporter utan egen mall och dagordningar) görs i Lennox Word-mall när den är uppladdad:
+     mallens sidhuvud, sidfot, stilar och tabellstil, med Klientdesks innehåll i brödtexten. Ren text och XML utan DOM,
+     så att både webbläsaren och måndagsjobbet kan använda samma kod. All text escapas; ingen HTML går rakt in. */
+  const xmlEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* Mallens stilar hittas på sina inbyggda namn (heading 1, List Bullet …), som Word skriver på engelska oavsett språk. */
+  function templateStyles(stylesXml, docXml) {
+    const by = {};
+    for (const m of String(stylesXml || '').matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+      const id = /w:styleId="([^"]+)"/.exec(m[1])?.[1], type = /w:type="([^"]+)"/.exec(m[1])?.[1], name = /<w:name w:val="([^"]+)"/.exec(m[2])?.[1];
+      if (id && name && !by[name.toLowerCase()]) by[name.toLowerCase()] = { id, type, custom: /w:customStyle="(1|true)"/.test(m[1]) };
+    }
+    const p = n => (by[n] && by[n].type === 'paragraph' ? by[n].id : '');
+    const tbls = Object.entries(by).filter(([n, x]) => x.type === 'table' && n !== 'normal table' && n !== 'table normal');
+    const tbl = ((tbls.find(([, x]) => x.custom) || tbls.find(([n]) => n !== 'table grid') || tbls[0] || [])[1] || {}).id || '';
+    const sect = [...String(docXml || '').matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].pop()?.[0] || '';
+    const num = re => +((re.exec(sect) || [])[1] || 0), width = num(/<w:pgSz [^>]*w:w="(\d+)"/) - num(/<w:pgMar [^>]*w:left="(\d+)"/) - num(/<w:pgMar [^>]*w:right="(\d+)"/);
+    return { title: p('title'), subtitle: p('subtitle'), h1: p('heading 1'), h2: p('heading 2'), h3: p('heading 3'), bul: p('list bullet'), bul2: p('list bullet 2'), num: p('list number'), num2: p('list number 2'),
+      label: p('etikett') || p('label'), link: by.hyperlink && by.hyperlink.type === 'character' ? by.hyperlink.id : '', table: tbl, width: width > 2000 ? width : 9070 };
+  }
+  /* Byter brödtexten och behåller sista sektionen (sidstorlek, marginaler, sidhuvud och sidfot). */
+  function replaceBody(docXml, bodyXml) {
+    const i = docXml.indexOf('<w:body>'), sect = /<w:sectPr\b[\s\S]*?<\/w:sectPr>(?=\s*<\/w:body>)/.exec(docXml)?.[0];
+    if (i < 0 || !sect) throw new Error('Mallen gick inte att läsa. Spara den som en vanlig Word-fil och försök igen.');
+    return docXml.slice(0, i + 8) + bodyXml + sect + docXml.slice(docXml.indexOf('</w:body>'));
+  }
+  /* En datumväljare i sidhuvudet (som i Lennox Word-mall) får fältet {datum_text}. */
+  function headerDateField(xml) {
+    return String(xml).replace(/<w:sdt>[\s\S]*?<\/w:sdt>/g, m => {
+      const k = m.indexOf('<w:sdtContent>'); if (k < 0 || !/<w:date\b/.test(m.slice(0, k))) return m;
+      let first = true;
+      return m.replace('<w:showingPlcHdr/>', '').replace(/<w:rStyle w:val="PlaceholderText"\/>/g, '').replace(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g, () => (first ? ((first = false), '<w:t>{datum_text}</w:t>') : '<w:t></w:t>'));
+    });
+  }
+  const oxRun = (t, f = {}, st = {}) => {
+    let r = '';
+    if (f.a && st.link) r += `<w:rStyle w:val="${st.link}"/>`;
+    if (f.b) r += '<w:b/><w:bCs/>';
+    if (f.i) r += '<w:i/><w:iCs/>';
+    if ((f.a && !st.link) || f.muted) r += `<w:color w:val="${f.muted ? '6B6560' : '0563C1'}"/>`;
+    if (f.u || (f.a && !st.link)) r += '<w:u w:val="single"/>';
+    return `<w:r>${r ? `<w:rPr>${r}</w:rPr>` : ''}<w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`;
+  };
+  const oxP = (style, inner = '', ppr = '') => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${ppr}</w:pPr>${inner}</w:p>`;
+  const oxLink = (url, inner) => (/^(https?:|mailto:)/i.test(url || '') ? `<w:fldSimple w:instr=" HYPERLINK &quot;${xmlEsc(String(url).replace(/["\\\s]/g, ''))}&quot; ">${inner}</w:fldSimple>` : inner);
+  /* rows: [{ head, cells: [{ xml, text, span, right }] }]. Kolumnbredd efter innehållet; mallens tabellstil om den finns. */
+  function oxTable(st, rows) {
+    if (!rows.length) return '';
+    const n = Math.max(1, ...rows.map(r => r.cells.reduce((a, c) => a + (c.span || 1), 0))), wt = Array(n).fill(6), W = st.width || 9070;
+    for (const r of rows) { let j = 0; for (const c of r.cells) { const sp = c.span || 1, t = String(c.text || '').trim(); if (sp === 1 && j < n) wt[j] = Math.max(wt[j], Math.min(36, t.length), Math.min(26, Math.max(0, ...t.split(/\s+/).map(w => w.length)) * 1.4 + 4)); j += sp; } }
+    const tot = wt.reduce((a, b) => a + b, 0), cws = wt.map(w => Math.floor(W * w / tot)), at = (j, sp) => cws.slice(j, j + sp).reduce((a, b) => a + b, 0);
+    const B = '<w:top w:val="single" w:sz="4" w:color="BFBFBF"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:color="BFBFBF"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideV w:val="nil"/>';
+    let x = `<w:tbl><w:tblPr>${st.table ? `<w:tblStyle w:val="${st.table}"/>` : ''}<w:tblW w:w="5000" w:type="pct"/>${st.table ? '' : `<w:tblBorders>${B}</w:tblBorders>`}<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${cws.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+    for (const r of rows) {
+      x += `<w:tr>${r.head ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}`;
+      let j = 0;
+      for (const c of r.cells) { if (j >= n) break; const sp = Math.max(1, Math.min(n - j, c.span || 1)); x += `<w:tc><w:tcPr><w:tcW w:w="${at(j, sp)}" w:type="dxa"/>${sp > 1 ? `<w:gridSpan w:val="${sp}"/>` : ''}</w:tcPr><w:p>${c.right ? '<w:pPr><w:jc w:val="right"/></w:pPr>' : ''}${c.xml || ''}</w:p></w:tc>`; j += sp; }
+      x += '</w:tr>';
+    }
+    return x + '</w:tbl><w:p/>';
+  }
+  /* Dagordningen som Word-stycken i mallen (rubrik och datum kommer från brandFill). */
+  function agendaOoxml(a, st) {
+    const T = (t, f) => oxRun(t, f, st), H = t => oxP(st.h1, T(t, st.h1 ? {} : { b: 1 }), '<w:keepNext/>');
+    const meta = (k, v) => oxP('', T(k, { b: 1 }) + '<w:r><w:tab/></w:r>' + v, '<w:tabs><w:tab w:val="left" w:pos="1418"/></w:tabs><w:spacing w:after="40"/>');
+    const li = (t, ol, i) => { const sty = ol ? st.num : st.bul; return sty ? oxP(sty, t ? T(t) : '') : oxP('', `<w:r><w:t>${ol ? i + 1 + '.' : '•'}</w:t><w:tab/></w:r>` + (t ? T(t) : ''), '<w:tabs><w:tab w:val="left" w:pos="360"/></w:tabs><w:ind w:left="360" w:hanging="360"/>'); };
+    const tbl = (cols, rows) => oxTable(st, [{ head: true, cells: cols.map(c => ({ xml: T(c, st.table ? {} : { b: 1 }), text: c })) }, ...rows.map(r => ({ cells: r.map(c => ({ xml: c ? T(c) : '', text: c })) }))]);
+    let x = '';
+    if (a.client) x += meta('Kund', T(a.client));
+    if (a.location) x += meta('Var', T(a.location));
+    if (a.join) x += meta('Online', oxLink(a.join, T('Anslut till mötet', { a: 1 })));
+    if (a.attendees) x += meta('Deltagare', T(a.attendees));
+    x += H('Mål') + oxP('', T('Det här vill vi ha med oss från mötet:')) + li('', false, 0);
+    x += H('Dagordning') + a.agenda.map((t, i) => li(t, true, i)).join('');
+    x += H('Öppna uppgifter') + (a.open.length ? tbl(['Uppgift', 'Ansvarig', 'Klart senast', 'Status'], a.open.map(i => [i.title, i.owner, i.due, i.status])) : oxP('', T('Inga öppna uppgifter.', { muted: 1 })));
+    x += H('Anteckningar') + oxP('') + oxP('') + oxP('');
+    x += H('Nya uppgifter') + tbl(['Uppgift', 'Ansvarig', 'Klart senast'], [['', '', ''], ['', '', ''], ['', '', '']]);
+    return x;
+  }
+  /* Fyller Lennox Word-mall med ett dokument: etikett (t.ex. Dagordning), rubrik, underrubrik och brödtext.
+     PizZip och Docxtemplater skickas in (window.KDTemplate i webbläsaren, paketen i Node). Returnerar zip-filen. */
+  function brandFill(PizZip, Docxtemplater, buf, { label = '', title = '', subtitle = '', body = () => '', data = {}, now = new Date() }) {
+    const zip = new PizZip(buf), docXml = zip.file('word/document.xml')?.asText();
+    if (!docXml) throw new Error('Mallen är inte en Word-fil.');
+    const st = templateStyles(zip.file('word/styles.xml')?.asText() || '', docXml);
+    const sub = st.label ? subtitle : [label, subtitle].filter(Boolean).join(' · ');
+    const head = (st.label && label ? oxP(st.label, oxRun('{etikett}')) : '') + (title ? oxP(st.title || st.h1, oxRun('{titel}')) : '') + (sub ? oxP(st.subtitle, oxRun('{undertitel}')) : '');
+    zip.file('word/document.xml', replaceBody(docXml, head + oxP('', oxRun('{@innehåll}'))));
+    for (const n of Object.keys(zip.files)) if (/^word\/header\d+\.xml$/.test(n)) zip.file(n, headerDateField(zip.file(n).asText()));
+    const dt = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });
+    dt.render({ ...data, etikett: label, titel: title, undertitel: sub, innehåll: body(st), datum: ymd(now), datum_text: `${now.getDate()} ${MONTHS_LONG[now.getMonth()]} ${now.getFullYear()}` });
+    const z = dt.getZip(); for (const n of Object.keys(z.files)) if (z.files[n].dir) delete z.files[n]; // mappar i zip-filen gör att SharePoint inte kan öppna filen
+    return z;
+  }
+
   /* ---------- veckouppdatering ---------- */
   /* Externa händelser i kundens kalender som börjar eller pågår de närmaste dagarna (standard två veckor). */
   function upcomingExternal(cal, from, days = 14) {
@@ -1034,7 +1129,7 @@ Svara bara med underlaget.`;
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
     REPORT_SECTIONS, reportLayout, kronor, timmar, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures, TEMPLATE_FIELDS, reportTemplateData,
     FEED_TYPES, feedType, clientWords, mentions, newsPrompt, parseNewsJson, newsCard, NEWS_FREQ, newsFreqOf, newsSlot, newsWebPerWeek, newsWhen, newsWebOf,
-    fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
+    fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, agendaOoxml, templateStyles, replaceBody, headerDateField, oxRun, oxP, oxLink, oxTable, brandFill, xmlEsc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
     INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,
   };
   root.ClientDeskCore = api;

@@ -2133,47 +2133,27 @@ function parseWork(h){
   }
   return out.filter(a=>a.name||a.acts.some(x=>x.lines.length)).map(a=>({name:a.name,acts:a.acts.filter(x=>x.name||x.lines.length).map(x=>({name:x.name,text:x.lines.join('\n')}))}));
 }
-/* Mallens stilar, så att avsnitten får mallens rubriker, listor, tabeller och länkar. Stilarna hittas på sina inbyggda namn (heading 1, List Bullet …), som Word skriver på engelska oavsett språk. */
-function templateStyles(zip){
-  const xml=zip.file('word/styles.xml')?.asText()||'', by={};
-  for(const m of xml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)){const id=/w:styleId="([^"]+)"/.exec(m[1])?.[1],type=/w:type="([^"]+)"/.exec(m[1])?.[1],name=/<w:name w:val="([^"]+)"/.exec(m[2])?.[1];if(id&&name&&!by[name.toLowerCase()])by[name.toLowerCase()]={id,type,custom:/w:customStyle="(1|true)"/.test(m[1])}}
-  const p=n=>by[n]?.type==='paragraph'?by[n].id:'';
-  const tbls=Object.entries(by).filter(([n,x])=>x.type==='table'&&n!=='normal table'&&n!=='table normal');
-  const tbl=(tbls.find(([,x])=>x.custom)||tbls.find(([n])=>n!=='table grid')||tbls[0]||[])[1]?.id||'';
-  const doc=zip.file('word/document.xml')?.asText()||'', sect=[...doc.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].pop()?.[0]||'';
-  const num=re=>+(re.exec(sect)?.[1]||0), width=num(/<w:pgSz [^>]*w:w="(\d+)"/)-num(/<w:pgMar [^>]*w:left="(\d+)"/)-num(/<w:pgMar [^>]*w:right="(\d+)"/);
-  return {title:p('title'),subtitle:p('subtitle'),h1:p('heading 1'),h2:p('heading 2'),h3:p('heading 3'),bul:p('list bullet'),bul2:p('list bullet 2'),num:p('list number'),num2:p('list number 2'),
-    label:p('etikett')||p('label'),link:by['hyperlink']?.type==='character'?by['hyperlink'].id:'',table:tbl,width:width>2000?width:9070};
-}
+/* Mallens stilar (se C.templateStyles), så att avsnitten får mallens rubriker, listor, tabeller och länkar. */
+function templateStyles(zip){return C.templateStyles(zip.file('word/styles.xml')?.asText()||'',zip.file('word/document.xml')?.asText()||'')}
 /* Ett avsnitt (rensad HTML) som Word-stycken med mallens stilar, för {@innehåll}. Bara text och struktur, aldrig rå HTML. */
 function htmlToOoxml(h,st){
-  const body=new DOMParser().parseFromString(safeHtml(h||''),'text/html').body, out=[];
-  const X=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const rpr=f=>{let r='';if(f.a&&st.link)r+=`<w:rStyle w:val="${st.link}"/>`;if(f.b)r+='<w:b/><w:bCs/>';if(f.i)r+='<w:i/><w:iCs/>';if(f.a&&!st.link)r+='<w:color w:val="0563C1"/>';if(f.u||(f.a&&!st.link))r+='<w:u w:val="single"/>';return r?`<w:rPr>${r}</w:rPr>`:''};
-  const BLOCK=/^(P|DIV|UL|OL|TABLE|H3|H4)$/;
+  const body=new DOMParser().parseFromString(safeHtml(h||''),'text/html').body, out=[], BLOCK=/^(P|DIV|UL|OL|TABLE|H3|H4)$/;
   const runs=(nodes,f={})=>{let o='';for(const k of nodes){
-    if(k.nodeType===3){const t=k.textContent.replace(/[ \t\r\n]+/g,' ');if(t)o+=`<w:r>${rpr(f)}<w:t xml:space="preserve">${X(t)}</w:t></w:r>`;continue}
+    if(k.nodeType===3){const t=k.textContent.replace(/[ \t\r\n]+/g,' ');if(t)o+=C.oxRun(t,f,st);continue}
     if(k.nodeType!==1||BLOCK.test(k.tagName))continue;
     if(k.tagName==='BR'){o+='<w:r><w:br/></w:r>';continue}
     const g={...f};if(/^(B|STRONG)$/.test(k.tagName))g.b=1;if(/^(I|EM)$/.test(k.tagName))g.i=1;if(k.tagName==='U')g.u=1;
-    const href=k.tagName==='A'?(k.getAttribute('href')||'').trim().replace(/["\\\s]/g,''):'';
-    if(/^(https?:|mailto:)/i.test(href)){o+=`<w:fldSimple w:instr=" HYPERLINK &quot;${X(href)}&quot; ">${runs(k.childNodes,{...g,a:1})}</w:fldSimple>`;continue}
-    o+=runs(k.childNodes,g)}return o};
-  const para=(inner,style,ppr='')=>{if(inner||style)out.push(`<w:p><w:pPr>${style?`<w:pStyle w:val="${style}"/>`:''}${ppr}</w:pPr>${inner}</w:p>`)};
-  const own=el=>{let o=runs(el.childNodes);for(const c of el.children)if(/^(P|DIV)$/.test(c.tagName)){const r=runs(c.childNodes);if(r)o+=(o?'<w:r><w:br/></w:r>':'')+r}return o};
+    const href=k.tagName==='A'?(k.getAttribute('href')||'').trim():'';
+    o+=/^(https?:|mailto:)/i.test(href)?C.oxLink(href,runs(k.childNodes,{...g,a:1})):runs(k.childNodes,g)}return o};
+  const para=(inner,style,ppr='')=>{if(inner||style)out.push(C.oxP(style,inner,ppr))};
+  const inner=el=>[runs(el.childNodes),...[...el.children].filter(c=>/^(P|DIV)$/.test(c.tagName)).map(c=>runs(c.childNodes))].filter(Boolean).join('<w:r><w:br/></w:r>');
   const list=(el,lvl)=>{let n=0;const ol=el.tagName==='OL';for(const li of el.children){if(li.tagName!=='LI')continue;n++;
-    const sty=ol?(lvl&&st.num2||st.num):(lvl&&st.bul2||st.bul), inner=own(li);
-    if(sty)para(inner,sty);else para(`<w:r><w:t>${ol?n+'.':'•'}</w:t><w:tab/></w:r>`+inner,'',`<w:tabs><w:tab w:val="left" w:pos="${360*(lvl+1)}"/></w:tabs><w:ind w:left="${360*(lvl+1)}" w:hanging="360"/>`);
+    const sty=ol?(lvl&&st.num2||st.num):(lvl&&st.bul2||st.bul);
+    if(sty)para(inner(li),sty);else para(`<w:r><w:t>${ol?n+'.':'•'}</w:t><w:tab/></w:r>`+inner(li),'',`<w:tabs><w:tab w:val="left" w:pos="${360*(lvl+1)}"/></w:tabs><w:ind w:left="${360*(lvl+1)}" w:hanging="360"/>`);
     for(const c of li.children)if(/^(UL|OL)$/.test(c.tagName))list(c,lvl+1)}};
-  const table=el=>{const rows=[...el.querySelectorAll('tr')];if(!rows.length)return;
-    const n=Math.max(1,...rows.map(r=>[...r.children].reduce((a,c)=>a+(+c.getAttribute('colspan')||1),0))), wt=Array(n).fill(6);
-    for(const r of rows){let j=0;for(const c of r.children){const sp=+c.getAttribute('colspan')||1,t=c.textContent.trim();if(sp===1&&j<n)wt[j]=Math.max(wt[j],Math.min(36,t.length),Math.min(26,Math.max(0,...t.split(/\s+/).map(w=>w.length))*1.4+4));j+=sp}}
-    const tot=wt.reduce((a,b)=>a+b,0), cws=wt.map(w=>Math.floor(st.width*w/tot)), cwAt=(j,sp)=>cws.slice(j,j+sp).reduce((a,b)=>a+b,0), B='<w:top w:val="single" w:sz="4" w:color="BFBFBF"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:color="BFBFBF"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideV w:val="nil"/>';
-    let x=`<w:tbl><w:tblPr>${st.table?`<w:tblStyle w:val="${st.table}"/>`:''}<w:tblW w:w="5000" w:type="pct"/>${st.table?'':`<w:tblBorders>${B}</w:tblBorders>`}<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${cws.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
-    for(const r of rows){const head=r.parentElement.tagName==='THEAD'||[...r.children].every(c=>c.tagName==='TH');x+=`<w:tr>${head?'<w:trPr><w:tblHeader/></w:trPr>':''}`;
-      let j=0;for(const c of r.children){const sp=Math.max(1,Math.min(n-j,+c.getAttribute('colspan')||1));x+=`<w:tc><w:tcPr><w:tcW w:w="${cwAt(j,sp)}" w:type="dxa"/>${sp>1?`<w:gridSpan w:val="${sp}"/>`:''}</w:tcPr><w:p>${c.classList.contains('num')?'<w:pPr><w:jc w:val="right"/></w:pPr>':''}${runs(c.childNodes,{b:head&&!st.table})||''}${[...c.children].filter(y=>/^(P|DIV)$/.test(y.tagName)).map(y=>runs(y.childNodes)).join('<w:r><w:br/></w:r>')}</w:p></w:tc>`;j+=sp;if(j>=n)break}
-      x+='</w:tr>'}
-    out.push(x+'</w:tbl>');out.push('<w:p/>')};
+  const table=el=>{const rows=[...el.querySelectorAll('tr')].map(r=>{const head=r.parentElement.tagName==='THEAD'||[...r.children].every(c=>c.tagName==='TH');
+    return {head,cells:[...r.children].map(c=>({xml:[runs(c.childNodes,{b:head&&!st.table}),...[...c.children].filter(y=>/^(P|DIV)$/.test(y.tagName)).map(y=>runs(y.childNodes))].filter(Boolean).join('<w:r><w:br/></w:r>'),text:c.textContent,span:+c.getAttribute('colspan')||1,right:c.classList.contains('num')}))}});
+    if(rows.length)out.push(C.oxTable(st,rows))};
   const walk=nodes=>{for(const el of nodes){
     if(el.nodeType===3){if(el.textContent.trim())para(runs([el]));continue}
     if(el.nodeType!==1)continue;const t=el.tagName;
@@ -2196,20 +2176,27 @@ async function prepareTemplate(file){
   const doc=docF.asText(), text=[...doc.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map(m=>m[1]).join('');
   let built=false;
   if(!/\{[#\/^@]?[\p{L}_][\p{L}\d_]*\}/u.test(text)){
-    const st=templateStyles(zip), i=doc.indexOf('<w:body>'), sect=/<w:sectPr\b[\s\S]*?<\/w:sectPr>(?=\s*<\/w:body>)/.exec(doc)?.[0];
-    if(i<0||!sect) throw new Error('Mallen gick inte att läsa. Spara den som en vanlig Word-fil och försök igen.');
+    const st=templateStyles(zip);
     const P=(style,t,bold)=>`<w:p><w:pPr>${style?`<w:pStyle w:val="${style}"/>`:''}</w:pPr><w:r>${bold?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
     const body=(st.label?P(st.label,'{#intern}Intern månadsrapport{/intern}{^intern}Månadsrapport{/intern}'):'')+P(st.title||st.h1,'{kund}')+P(st.subtitle,st.label?'{månad_stor}':'Månadsrapport {månad}{#intern} · intern{/intern}')
       +P('','{#avsnitt}')+P(st.h1,'{rubrik}',!st.h1)+P('','{@innehåll}')+P('','{/avsnitt}');
-    zip.file('word/document.xml',doc.slice(0,i+8)+body+sect+'</w:body></w:document>');
-    for(const n of Object.keys(zip.files).filter(n=>/^word\/header\d+\.xml$/.test(n))){
-      zip.file(n,zip.file(n).asText().replace(/<w:sdt>[\s\S]*?<\/w:sdt>/g,m=>{const k=m.indexOf('<w:sdtContent>');if(k<0||!/<w:date\b/.test(m.slice(0,k)))return m;
-        let first=true;return m.replace('<w:showingPlcHdr/>','').replace(/<w:rStyle w:val="PlaceholderText"\/>/g,'').replace(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g,()=>first?(first=false,'<w:t>{datum_text}</w:t>'):'<w:t></w:t>')}));
-    }
+    zip.file('word/document.xml',C.replaceBody(doc,body));
+    for(const n of Object.keys(zip.files).filter(n=>/^word\/header\d+\.xml$/.test(n)))zip.file(n,C.headerDateField(zip.file(n).asText()));
     built=true;
   }
   for(const n of Object.keys(zip.files))if(zip.files[n].dir)delete zip.files[n];
   return {buf:zip.generate({type:'arraybuffer',compression:'DEFLATE'}),built};
+}
+/* Lennox Word-mall (standardmallen under Inställningar → Dagordningar och rapporter). Läses en gång per uppladdning. */
+async function lennoxTemplate(){const t=S.cfg?.reportTemplate;if(!t?.id)return null;const k=t.id+'|'+(t.at||'');if(S.tplCache?.k!==k)S.tplCache={k,buf:await api.templateBytes(t)};return S.tplCache.buf}
+/* Ett Word-dokument i Lennox Word-mall (se C.brandFill), eller null om ingen mall är uppladdad. */
+async function brandBlob(opts){const buf=await lennoxTemplate();if(!buf)return null;await loadScript('vendor/kd-template.js');const {PizZip,Docxtemplater}=window.KDTemplate;
+  return C.brandFill(PizZip,Docxtemplater,buf,opts).generate({type:'blob',mimeType:DOCX,compression:'DEFLATE'})}
+async function agendaBlob(e,c){
+  const m=agendaModel(e,c,S.items.filter(i=>i.client===c.name));
+  try{const b=await brandBlob({label:'Dagordning',title:m.title,subtitle:m.when,body:st=>C.agendaOoxml(m,st),data:{kund:c.name}});if(b)return b}
+  catch(err){if(!S.tplWarned){S.tplWarned=1;toast(`Lennox Word-mall gick inte att använda (${err.message}). Dagordningen får Klientdesks layout.`,true)}}
+  await loadScript('vendor/docx.umd.js');return window.docx.Packer.toBlob(C.agendaDoc(window.docx,m));
 }
 async function fillTemplate(buf,data){
   await loadScript('vendor/kd-template.js');
@@ -2227,6 +2214,7 @@ async function reportBlob(r){
 }
 /* En Word-fil med alla fält på plats, att utgå från när man gör en egen mall. */
 async function sampleTemplateBlob(){
+  const lx=await lennoxTemplate().catch(()=>null);if(lx)return new Blob([lx],{type:DOCX}); // Lennox Word-mall med fälten på plats
   await loadScript('vendor/docx.umd.js');
   const {Document,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,Footer,AlignmentType}=window.docx;
   const P=(t,o={})=>new Paragraph({children:[new TextRun({text:t,...o})]}), H=t=>new Paragraph({heading:HeadingLevel.HEADING_2,children:[new TextRun(t)]});
@@ -2792,9 +2780,9 @@ function vSettings(){
       <div class="frm">
         <div class="full"><label class="lbl" for="s-agf">Mapp för dagordningar i varje kundmapp</label><input class="in" id="s-agf" data-g="agendaFolder" value="${esc(S.cfg.agendaFolder)}" placeholder="Dagordningar"><span class="hint">Snedstreck för undermapp, t.ex. Mötesanteckningar/Dagordningar. Skapas om den saknas.</span></div>
         <div class="full"><label class="lbl" for="s-rpf">Mapp för månadsrapporter i varje kundmapp</label><input class="in" id="s-rpf" data-g="reportFolder" value="${esc(S.cfg.reportFolder)}" placeholder="Rapporter"><span class="hint">När en månadsrapport markeras som klar sparas den som Word här.</span></div>
-        <div class="full"><label class="lbl">Lennox standardmall för månadsrapporter (Word, valfritt)</label>${tplStatus(S.cfg.reportTemplate,'standardmall')}
+        <div class="full"><label class="lbl">Lennox Word-mall för alla Word-filer</label>${tplStatus(S.cfg.reportTemplate,'standardmall')}
           <div class="pdfrow" style="margin-top:6px">${tplUpload('__standard',S.cfg.reportTemplate?.id?'Byt mall':'Ladda upp Word-mall')}${S.cfg.reportTemplate?.id?'<button class="btn sm ghost" data-a="tpldel" data-c="">Ta bort</button>':''}<button class="btn sm ghost" data-a="tplsample">${I.doc} Ladda ner exempelmall</button></div>
-          <span class="hint">Används av alla kunder som inte har en egen mall. Utan standardmall används Klientdesks egen layout. Du kan ladda upp Lennox Word-mall (.dotx) som den är: har mallen inga fält fylls rapporten i med mallens rubriker, listor, tabeller, sidhuvud och sidfot. Vilka fält som finns står under varje kund i Inställningar → Kunder → Månadsrapport.</span></div>
+          <span class="hint">Alla Word-filer görs i den här mallen om inget annat är valt: månadsrapporter för kunder utan egen mall, och dagordningar (både de du skapar här och de som måndagsjobbet skapar). Ladda upp Lennox Word-mall (.dotx) som den är: har mallen inga fält fylls dokumenten i med mallens rubriker, listor, tabeller, sidhuvud och sidfot. Utan mall används Klientdesks egen layout. Vilka fält som finns står under varje kund i Inställningar → Kunder → Månadsrapport.</span></div>
         <div class="full"><label class="lbl" for="s-in">Första raden i varje uppdatering</label><input class="in" id="s-in" data-g="intro" value="${esc(S.cfg.intro)}"><span class="hint">{kund} och {vecka} fylls i automatiskt.</span></div>
         <div class="full"><label class="lbl" for="s-out">Sista raden</label><input class="in" id="s-out" data-g="outro" value="${esc(S.cfg.outro)}"></div>
       </div>
@@ -2914,7 +2902,7 @@ async function makeAgendas(evs){
       const name=agendaName(e); let url=await api.agendaUrl(c,name);
       if(!url){
         let blob=null;
-        if(S.mode==='live'){await loadScript('vendor/docx.umd.js');blob=await window.docx.Packer.toBlob(C.agendaDoc(window.docx,agendaModel(e,c,S.items.filter(i=>i.client===c.name))))}
+        if(S.mode==='live')blob=await agendaBlob(e,c);
         url=await api.saveAgenda(c,name,blob); made++;
       }
       S.agendas[e.id]=url;
