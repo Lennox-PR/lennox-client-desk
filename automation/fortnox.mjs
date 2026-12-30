@@ -75,8 +75,8 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   /* ---- förra och den här månaden hämtas alltid; äldre månader finns kvar från tidigare körningar ---- */
   const t = now(), keyOf = off => C.monthKey(new Date(t.getFullYear(), t.getMonth() + off, 1));
   const old = (await sp.readJson('tid.json').catch(() => null)) || {};
-  const months = {}, customers = {};
-  for (const c of old.customers || []) if (c && c.number != null) customers[String(c.number)] = c.name || '';
+  const months = {}, customers = {}, internal = new Set();
+  for (const c of old.customers || []) if (c && c.number != null) { customers[String(c.number)] = c.name || ''; if (c.internal) internal.add(String(c.number)); }
   for (const [k, v] of Object.entries(old.months || {})) if (k >= keyOf(1 - KEEP) && k < keyOf(-1) && v && v.customers) months[k] = v;
   const offs = [-1, 0];
   for (let off = -2; off > -KEEP; off--) if (!months[keyOf(off)]) offs.unshift(off);
@@ -93,6 +93,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       const num = r.customer?.number != null ? String(r.customer.number) : '';
       if (!num) { m.other.hours += h; continue; }
       customers[num] = r.customer.name || customers[num] || '';
+      if (r.internalTime === true) internal.add(num); // tid på en intern kund i Fortnox
       const c = m.customers[num] ||= { name: r.customer.name || '', hours: 0, charge: 0, users: {} };
       const u = c.users[user] ||= { hours: 0, charge: 0 };
       c.hours += h; c.charge += ch; u.hours += h; u.charge += ch;
@@ -103,7 +104,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   const tid = {
     version: 1, source: 'fortnox', updated: new Date().toISOString(),
     months: Object.fromEntries(Object.entries(months).sort(([a], [b]) => a.localeCompare(b))),
-    customers: Object.entries(customers).map(([number, name]) => ({ number, name })).sort((a, b) => a.name.localeCompare(b.name, 'sv')),
+    customers: Object.entries(customers).map(([number, name]) => ({ number, name, ...(internal.has(number) ? { internal: true } : {}) })).sort((a, b) => a.name.localeCompare(b.name, 'sv')),
   };
   await sp.writeJson('tid.json', tid);
   log(`${count} tidrapporter (${skipped} frånvaro/övrigt hoppades över) på ${tid.customers.length} kunder sparade. ${offs.length} ${offs.length === 1 ? 'månad hämtades' : 'månader hämtades'}, ${Object.keys(tid.months).length} finns sparade.`);

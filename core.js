@@ -658,6 +658,18 @@ Svara bara med underlaget.`;
      Webhooken ligger i config.json som alla på webbplatsen kan ändra, så jobben postar aldrig någon annanstans. */
   const WEBHOOK_HOSTS = ['.logic.azure.com', '.api.powerplatform.com', '.webhook.office.com'];
   const okWebhook = u => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' && !x.username && !x.password && WEBHOOK_HOSTS.some(h => x.hostname.toLowerCase().endsWith(h)); } catch { return false; } };
+  /* ---- Lennox internt: byråns egna uppgifter och möten ----
+     Ett internt möte har bara deltagare från byråns egna domäner. Det är privat för deltagarna tills någon sätter
+     Outlook-kategorin (standard ”Lennox internt”) på det; då får alla se det under Lennox internt. */
+  const INT_NAME = 'Lennox internt', INT_SLUG = 'lennox-internt';
+  const domainOf = e => String(e || '').trim().toLowerCase().split('@')[1] || '';
+  const internalDomains = (team, extra) => new Set([...(team || []).map(t => domainOf(t && t.email)), ...(extra || []).map(x => String(x || '').trim().toLowerCase().replace(/^@/, ''))].filter(Boolean));
+  function isInternalMeeting(e, domains) {
+    const d = domains instanceof Set ? domains : new Set(domains || []);
+    const all = [...(e.attendees || []).map(a => a && a.email), e.organizerEmail].filter(Boolean);
+    return d.size > 0 && all.length > 0 && all.every(x => d.has(domainOf(x)));
+  }
+  const hasCategory = (e, cat) => { const k = fold(cat); return !!k && (e.categories || []).some(x => fold(x) === k); };
   const webhookPayload = card => ({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null, content: card }] });
 
   const api = {
@@ -668,6 +680,7 @@ Svara bara med underlaget.`;
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, parseCalJson, parseIcs, feedMatch,
     REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures,
     fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
+    INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,
   };
   root.ClientDeskCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1,0 +1,40 @@
+name: Interna möten
+
+on:
+  schedule:
+    # Vardagar ungefär varannan timme 07–19 svensk tid. Sparar de interna möten som någon har satt
+    # Outlook-kategorin för delade möten på, så att alla ser dem under Lennox internt.
+    - cron: '20 6-18/2 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # federerad inloggning mot Microsoft, ingen lagrad hemlighet
+
+concurrency:
+  group: internt
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Europe/Stockholm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: automation/package-lock.json
+      - name: Installera
+        working-directory: automation
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Spara delade interna möten
+        working-directory: automation
+        run: node internt.mjs
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}

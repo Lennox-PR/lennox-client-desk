@@ -562,6 +562,7 @@ const I = {
   doc:sv('<path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/>'),
   chev:sv('<path d="M6 3.5L10.5 8 6 12.5"/>'),
   list:sv('<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.8" cy="4" r=".8"/><circle cx="2.8" cy="8" r=".8"/><circle cx="2.8" cy="12" r=".8"/>'),
+  home:sv('<path d="M2.5 7.2 8 2.8l5.5 4.4V13a.6.6 0 0 1-.6.6H9.7V10H6.3v3.6H3.1a.6.6 0 0 1-.6-.6z"/>'),
   clock:sv('<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.3 1.5"/>'),
   news:sv('<rect x="2" y="2.5" width="10" height="11" rx="1.2"/><path d="M12 5.5h1.5a.5.5 0 01.5.5v6a1.5 1.5 0 01-3 0M4.5 5.5h5M4.5 8h5M4.5 10.5h3"/>'),
   up:sv('<path d="M8 12.5V3.5M4.5 7L8 3.5 11.5 7M3 13.5h10"/>'),
@@ -688,6 +689,7 @@ const live = {
   async loadState(){return this.readJson('state.json')},
   async loadTid(){return this.readJson('tid.json')},
   async loadFortnox(){return this.readJson('fortnox.json')},
+  async loadInternal(){return this.readJson('internt.json')},
   async saveCfg(c){
     S.cfgDir||=await this.ensureFolder(S.site.rootId,CFG_DIR);
     await g(`/drives/${S.site.driveId}/items/${S.cfgDir}:/config.json:/content`,{method:'PUT',body:new Blob([JSON.stringify(c,null,2)],{type:'application/json'}),headers:{'Content-Type':'application/json'}});
@@ -695,10 +697,10 @@ const live = {
   async children(itemId){return (await gAll(`/drives/${S.site.driveId}/items/${itemId}/children?$top=200&$select=${itemSel}`)).map(mapItem)},
   async clientFolders(){return (await this.children(S.site.rootId)).filter(f=>f.folder&&!/^[_.]/.test(f.name))},
   async events(start,end){
-    const sel='id,subject,start,end,isAllDay,isCancelled,attendees,organizer,location,onlineMeeting,seriesMasterId,webLink,responseStatus';
+    const sel='id,iCalUId,subject,start,end,isAllDay,isCancelled,attendees,organizer,location,onlineMeeting,seriesMasterId,webLink,responseStatus,categories';
     const v=await gAll(`/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$top=200&$select=${sel}&$orderby=start/dateTime`);
     return v.filter(e=>!e.isCancelled&&!e.isAllDay&&e.responseStatus?.response!=='declined').map(e=>({
-      id:e.id,key:e.seriesMasterId||e.id,subject:e.subject||'(Utan rubrik)',
+      id:e.id,key:e.seriesMasterId||e.id,uid:e.iCalUId||e.id,subject:e.subject||'(Utan rubrik)',categories:e.categories||[],organizerEmail:(e.organizer?.emailAddress?.address||'').toLowerCase(),
       start:new Date(e.start.dateTime.slice(0,19)+'Z'),end:new Date(e.end.dateTime.slice(0,19)+'Z'),
       attendees:(e.attendees||[]).map(a=>({name:a.emailAddress?.name||a.emailAddress?.address||'',email:(a.emailAddress?.address||'').toLowerCase()})),
       organizer:e.organizer?.emailAddress?.name||'',location:e.location?.displayName||'',join:e.onlineMeeting?.joinUrl||'',web:e.webLink||''
@@ -834,12 +836,14 @@ function demoData(){
   const ppl={f1:[['Maria Holm','maria.holm@nordkap.example'],['Per Nyström','per.nystrom@nordkap.example']],f2:[['Anders Fjäll','anders@fjallhus.example']],f3:[['Lisa Wong','lisa.wong@brightwater.example'],['Tom Reed','tom.reed@brightwater.example']],f4:[['Kim Ahl','kim@stadsodling.example']]};
   const A=(f,...extra)=>[...(ppl[f]||[]).map(([n,e])=>({name:n,email:e})),...extra.map(n=>team.find(t=>t.name===n))].filter(Boolean);
   const ev=[];let n=0;
-  const E=(w,d,h,mi,dur,subject,att,loc='Microsoft Teams-möte',key)=>ev.push({id:'e'+(++n),key:key||subject,subject,start:at(w,d,h,mi),end:new Date(+at(w,d,h,mi)+dur*6e4),attendees:att,organizer:'Gabe Karp',location:loc,join:'https://teams.microsoft.com/',web:''});
+  const E=(w,d,h,mi,dur,subject,att,loc='Microsoft Teams-möte',key,cats)=>ev.push({id:'e'+(++n),uid:'u'+n,key:key||subject,subject,start:at(w,d,h,mi),end:new Date(+at(w,d,h,mi)+dur*6e4),attendees:att,organizer:'Gabe Karp',organizerEmail:'gabe@lennox.example',categories:cats||[],location:loc,join:'https://teams.microsoft.com/',web:''});
   for(const w of [0,1]){
     E(w,0,10,0,45,'Nordkap – veckoavstämning',A('f1','Elin Berg'),'Microsoft Teams-möte','nk-weekly');
     E(w,1,13,0,90,w?'Fjällhus – pressplan sommarsäsong':'Fjällhus – kickoff vårkampanj',A('f2','Sara Ek'),'Skeppsbron 8, Stockholm');
     E(w,2,9,30,60,w?'Brightwater – Q&A med talesperson':'Brightwater – förberedelse medieträning',A('f3','Johan Lind'));
     E(w,2,15,0,45,'Pitchgenomgång',[team[1],team[2],team[3]],'Lennox kontor','pitch');
+    E(w,0,9,0,30,'Byråmöte',[team[1],team[2],team[3]],'Lennox kontor','byra',['Lennox internt']);
+    if(!w)E(w,2,16,30,30,'Avstämning Gabe och Elin',[team[1]],'Lennox kontor','1on1');
     E(w,3,11,0,60,w?'Nordkap – uppföljning krisövning':'Nordkap – pressplan Q1',A('f1','Elin Berg','Johan Lind'));
     if(!w)E(w,3,14,0,30,'Introsamtal – Stadsodling',A('f4'));
     E(w,4,10,0,45,w?'Brightwater – januarirapport':'Brightwater – månadsrapport',A('f3','Sara Ek'),'Microsoft Teams-möte','bw-report');
@@ -885,6 +889,7 @@ function demoData(){
     P('Brightwater Bank','Budskap för företagskontot','Gabe Karp',pmD(19)),P('Stadsodling','Introduktionsmöte och behovsanalys','Gabe Karp',pmD(13)),
     P('Nordkap Energi','Kickoff pressplan','Gabe Karp',ppD(8)),P('Nordkap Energi','Medielista energi och klimat','Elin Berg',ppD(15)),P('Brightwater Bank','Lanseringsplan företagskonto','Johan Lind',ppD(22)));
   items.push(I('Nordkap Energi','Boka buss till platsbesöket','Johan Lind',d(9)),I('Fjällhus Hotell','Skriv pressmeddelande om vårpaketet','Sara Ek',d(10)));
+  items.push(I('Lennox internt','Uppdatera byråpresentationen','Gabe Karp',d(4)),I('Lennox internt','Boka lokal till kickoffen i januari','Sara Ek',d(-1)),I('Lennox internt','Skriv LinkedIn-inlägg om vindparkscaset','Elin Berg',d(7)),I('Lennox internt','Gå igenom budget 2027','Gabe Karp',''),I('Lennox internt','Förnya avtalet med Retriever','Johan Lind',d(-6),DONE));
   ACTS['Boka buss till platsbesöket']='Vindparken Storberget'; ACTS['Skriv pressmeddelande om vårpaketet']='Vårpaketet';
   for(const it of items) it.activity=ACTS[it.title]||'';
   // Några uppgifter med flera ansvariga och en utan.
@@ -906,7 +911,7 @@ function demoData(){
     'Fjällhus Hotell':{post:{id:'p2',at:postAt,webUrl:'',week:String(isoWeek(m))},replies:[
       {id:'r3',author:'Sara Ek',at:new Date(+postAt+2*36e5),text:'Anders skickar detaljerna om vårpaketet på onsdag.',webUrl:''}]},
   };
-  const cfg={version:2,agendaFolder:'Mötesanteckningar/Dagordningar',calendarUser:'gabe@lennox.example',mondayTime:'08:00',team,meetingMap:{},intro:C.DEFAULT_INTRO,outro:C.DEFAULT_OUTRO,
+  const cfg={version:2,agendaFolder:'Mötesanteckningar/Dagordningar',calendarUser:'gabe@lennox.example',mondayTime:'08:00',team,meetingMap:{},internal:{category:'Lennox internt',listId:'l-Lennox internt'},intro:C.DEFAULT_INTRO,outro:C.DEFAULT_OUTRO,
     clients:{'Nordkap Energi':{fortnox:['1001'],budget:40,domains:['nordkap.example'],keywords:['nordkap'],teamId:'t1',channelId:'c1',dest:'Lennox PR › Nordkap Energi',webhook:'https://exempel.westeurope.logic.azure.com/workflows/demo-1',listId:'l-Nordkap Energi',listUrl:''},
       'Fjällhus Hotell':{fortnox:['1002'],budget:20,domains:['fjallhus.example'],keywords:['fjällhus'],teamId:'t1',channelId:'c2',dest:'Lennox PR › Fjällhus Hotell',webhook:'https://exempel.westeurope.logic.azure.com/workflows/demo-2',listId:'l-Fjällhus Hotell'},
       'Brightwater Bank':{fortnox:['1003'],budget:30,domains:['brightwater.example'],keywords:['brightwater'],listId:'l-Brightwater Bank'},
@@ -929,8 +934,8 @@ function demoData(){
   const pm=new Date(today().getFullYear(),today().getMonth()-1,1), ppm=new Date(today().getFullYear(),today().getMonth()-2,1);
   const fm=(name,users)=>{const u={};let h=0;for(const [n,x] of users){u[n]={hours:x,charge:x};h+=x}return {name,hours:h,charge:h,users:u}};
   const tid={version:1,source:'fortnox',updated:new Date(Date.now()-22*6e4).toISOString(),
-    customers:[{number:'1003',name:'Brightwater Bank AB'},{number:'1002',name:'Fjällhus Hotell AB'},{number:'1005',name:'Nya Pitchen AB'},{number:'1001',name:'Nordkap Energi AB'},{number:'1004',name:'Stadsodling i Stockholm AB'}],
-    months:{[C.monthKey(today())]:{customers:{'1001':cu('Nordkap Energi AB',[['Elin Berg',14],['Johan Lind',9.5],['Gabe Karp',8]]),'1002':cu('Fjällhus Hotell AB',[['Sara Ek',15],['Gabe Karp',7]]),'1003':cu('Brightwater Bank AB',[['Johan Lind',10],['Sara Ek',6],['Gabe Karp',2]]),'1004':cu('Stadsodling i Stockholm AB',[['Gabe Karp',3]]),'1005':cu('Nya Pitchen AB',[['Elin Berg',4],['Gabe Karp',2]])},other:{hours:11}},
+    customers:[{number:'1',name:'Lennox PR (internt)',internal:true},{number:'1003',name:'Brightwater Bank AB'},{number:'1002',name:'Fjällhus Hotell AB'},{number:'1005',name:'Nya Pitchen AB'},{number:'1001',name:'Nordkap Energi AB'},{number:'1004',name:'Stadsodling i Stockholm AB'}],
+    months:{[C.monthKey(today())]:{customers:{'1':cu('Lennox PR (internt)',[['Gabe Karp',6],['Sara Ek',5],['Elin Berg',3.5]]),'1001':cu('Nordkap Energi AB',[['Elin Berg',14],['Johan Lind',9.5],['Gabe Karp',8]]),'1002':cu('Fjällhus Hotell AB',[['Sara Ek',15],['Gabe Karp',7]]),'1003':cu('Brightwater Bank AB',[['Johan Lind',10],['Sara Ek',6],['Gabe Karp',2]]),'1004':cu('Stadsodling i Stockholm AB',[['Gabe Karp',3]]),'1005':cu('Nya Pitchen AB',[['Elin Berg',4],['Gabe Karp',2]])},other:{hours:11}},
       [C.monthKey(pm)]:{customers:{'1001':fm('Nordkap Energi AB',[['Elin Berg',17],['Johan Lind',12.5],['Gabe Karp',8.5]]),'1002':fm('Fjällhus Hotell AB',[['Sara Ek',14],['Gabe Karp',7.5]]),'1003':fm('Brightwater Bank AB',[['Johan Lind',14],['Sara Ek',8],['Gabe Karp',5]]),'1004':fm('Stadsodling i Stockholm AB',[['Gabe Karp',4]])},other:{hours:19}},
       [C.monthKey(ppm)]:{customers:{'1001':fm('Nordkap Energi AB',[['Elin Berg',15],['Johan Lind',10],['Gabe Karp',9.5]]),'1002':fm('Fjällhus Hotell AB',[['Sara Ek',11],['Gabe Karp',5]]),'1003':fm('Brightwater Bank AB',[['Johan Lind',16],['Sara Ek',9],['Gabe Karp',6]])},other:{hours:14}}}};
   const MD=(cl,days,outlet,type,title,campaign,value,pdf)=>({id:'m'+Math.random().toString(36).slice(2,9),listId:'ml-'+cl,client:cl,title,outlet,date:ymd(addD(today(),-days)),url:'https://exempel.invalid/artikel',type,reach:C.reachLookup(cfg.reach,outlet,type)||'',adValue:value||'',pdf:pdf?'demo-pdf':'',campaign,byline:'',teaser:'',origin:'Retriever',extId:'r'+days+outlet,created:''});
@@ -982,12 +987,13 @@ function demoData(){
   ];
   const lastMon=addD(m,today()>=m?0:-7); lastMon.setHours(5,40);
   const kstate={updated:new Date(new Date().setHours(5,12,0,0)).toISOString(),claudeAt:lastMon.toISOString(),clients:{'Nordkap Energi':{last:lastMon.toISOString(),added:3},'Fjällhus Hotell':{last:lastMon.toISOString(),added:2},'Brightwater Bank':{last:lastMon.toISOString(),added:1}},feeds:{'https://data.riksdagen.se/kalender/?exempel':{checked:new Date(new Date().setHours(5,12,0,0)).toISOString(),total:46,matched:3}}};
-  return {cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
+  const internt={version:1,updated:new Date(new Date().setHours(7,15,0,0)).toISOString(),meetings:[...ev.filter(e=>e.categories.length&&e.end>new Date()).map(e=>({uid:e.uid,subject:e.subject,start:e.start.toISOString(),end:e.end.toISOString(),organizer:e.organizer})),{uid:'x-frukost',subject:'Frukostseminarium: AI i PR-branschen',start:at(1,3,8,0).toISOString(),end:at(1,3,9,0).toISOString(),organizer:'Sara Ek'}]};
+  return {internt,cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
 }
 const demo = {
   async me(){const u=D.cfg.team.find(t=>t.email===store.get('demoAs',''));return u?{name:u.name,email:u.email}:{name:'Gabe Karp',email:'gabe@lennox.example'}},
   async site(){return {id:'demo',name:'Kunder',webUrl:'#',driveId:'d',driveName:'Dokument',rootId:'root',rootUrl:'#'}},
-  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}},
+  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}}, async loadInternal(){return D.internt},
   async children(id){await sleep(120);return (D.tree[id]||[]).map(x=>({...x}))},
   async clientFolders(){await sleep(80);return D.clients.map(c=>({id:c.id,name:c.name,folder:true,webUrl:''}))},
   async events(s,e){await sleep(120);return D.events.filter(x=>x.start>=s&&x.start<e)},
@@ -1079,7 +1085,7 @@ const adminCount = ()=>new Set([...cfgAdmins(),...(S.cfg?.team||[]).filter(t=>t.
 const saveSoon = ()=>{clearTimeout(saveTimer);saveTimer=setTimeout(saveCfg,700)};
 function flashSaved(){const s=$('#saved');if(!s)return;s.classList.add('on');setTimeout(()=>s.classList.remove('on'),1400)}
 function normalizeCfg(){
-  const c=S.cfg; c.version=2; c.clients||={}; c.meetingMap||={}; c.team||=[]; c.agendaFolder||='Dagordningar'; c.reportFolder||='Rapporter'; c.planFolder||='Planering';
+  const c=S.cfg; c.version=2; c.clients||={}; c.internal||={}; c.meetingMap||={}; c.team||=[]; c.agendaFolder||='Dagordningar'; c.reportFolder||='Rapporter'; c.planFolder||='Planering';
   c.intro??=C.DEFAULT_INTRO; c.outro??=C.DEFAULT_OUTRO;
   c.team=c.team.map(t=>({...t,email:lc(t.email),role:t.role==='admin'?'admin':'user'}));
   for(const p of Object.values(c.clients)){if(p.lead)p.lead=lc(p.lead);if(Array.isArray(p.members))p.members=[...new Set(p.members.map(lc).filter(Boolean))]}
@@ -1087,7 +1093,18 @@ function normalizeCfg(){
   if(noAdminYet()&&S.me.email&&!userOf(S.me.email)) c.team.unshift({name:S.me.name,email:lc(S.me.email),role:'user'});
 }
 /* Alla kundmappar blir S.allClients; S.clients är de kunder den inloggade får se. */
-function mergeClients(folders){S.folders=folders;buildClients(folders);S.allClients=S.clients;S.clients=S.allClients.filter(c=>canSee(c.name))}
+function mergeClients(folders){S.folders=folders;buildClients(folders);S.allClients=S.clients;S.clients=S.allClients.filter(c=>canSee(c.name));S.internal=buildInternal()}
+/* Lennox internt: byråns egna uppgifter och möten. Det ligger utanför kundlistan (ingen kundmapp, ingen budget,
+   publicitet eller månadsrapport) men har en egen uppgiftslista som alla användare ser. */
+const INT_NAME=C.INT_NAME, INT_SLUG=C.INT_SLUG;
+const icfg = ()=>S.cfg?.internal||{};
+const intCategory = ()=>String(icfg().category||INT_NAME).trim()||INT_NAME;
+function buildInternal(){const c=icfg();return {internal:true,id:'',name:INT_NAME,slug:INT_SLUG,color:'#78716c',webUrl:'',domains:[],keywords:[],teamId:'',channelId:'',dest:'',webhook:c.webhook||'',post:!!c.post,time:!!c.time,category:c.category||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:'',hidden:false,fortnox:(c.fortnox||[]).map(String),budget:0,feeds:[],mediaNotify:false,mediaListId:'',mediaListUrl:'',brief:'',research:false,planFolder:'',calFeeds:[],calListId:'',calListUrl:''}}
+const bySlug = s=>s===INT_SLUG?S.internal:S.clients.find(x=>x.slug===s);
+const intDomains = ()=>C.internalDomains([...(S.cfg?.team||[]),{email:S.me?.email}],icfg().domains);
+/* Internt möte: bara byråns egna domäner med, och inte kopplat till någon kund (t.ex. via kundens nyckelord). */
+const isInternalMeeting = e=>!clientOf(e)&&C.isInternalMeeting(e,intDomains());
+const isSharedMeeting = e=>C.hasCategory(e,intCategory());
 function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
@@ -1095,14 +1112,14 @@ function buildClients(folders){
     return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||''})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
-const cByName = n=>S.clients.find(c=>c.name===n);
+const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
 const agendaFolder = c=>c.agendaFolder||S.cfg.agendaFolder||'Dagordningar';
 const isMine = i=>(!!S.me.email&&C.ownerEmails(i).includes(S.me.email.toLowerCase()))||(!!S.me.name&&C.ownerNames(i).includes(S.me.name));
 function saveFeeds(c){S.cfg.clients[c.name]={...(S.cfg.clients[c.name]||{}),feeds:c.feeds.filter(f=>f.url).map(f=>({url:f.url,campaign:f.campaign||''}))};saveSoon()}
-function setClientCfg(c,patch){Object.assign(c,patch);S.cfg.clients[c.name]={...(S.cfg.clients[c.name]||{}),...patch};saveSoon()}
+function setClientCfg(c,patch){Object.assign(c,patch);if(c.internal)S.cfg.internal={...(S.cfg.internal||{}),...patch};else S.cfg.clients[c.name]={...(S.cfg.clients[c.name]||{}),...patch};saveSoon()}
 const clientOf = m=>C.clientOf(m,S.clients,S.cfg.meetingMap);
 const run = m=>S.state?.runs?.[weekKey(m)]||null;
-const fxNums = c=>C.fortnoxNumbers(c,S.tid);
+const fxNums = c=>c.internal?{numbers:c.fortnox.length?c.fortnox:(S.tid?.customers||[]).filter(x=>x.internal).map(x=>String(x.number)),auto:!c.fortnox.length}:C.fortnoxNumbers(c,S.tid);
 const tm = (c,at)=>S.tid?C.timeSummary(S.tid,fxNums(c).numbers,c.budget,at):null;
 const fortnoxAuthUrl = ()=>{const base=(CD.appUrl||location.origin+location.pathname).replace(/#.*$/,'').replace(/[^/]*$/,'');return `https://apps.fortnox.se/oauth-v1/auth?client_id=${encodeURIComponent(fxClientId())}&redirect_uri=${encodeURIComponent(base+'fortnox.html')}&scope=${encodeURIComponent('timereporting companyinformation')}&state=klientdesk&access_type=offline&response_type=code&account_type=service`};
 const pct = (a,b)=>Math.max(0,Math.min(100,b?a/b*100:0)).toFixed(1)+'%';
@@ -1121,7 +1138,7 @@ function timeBlock(c){
   const mn=C.monthName(new Date());
   if(!S.tid) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">Fortnox är inte anslutet än. <a class="lnk" href="#settings">Inställningar › Fortnox</a></div></div>`;
   const f=fxNums(c);
-  if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">Koppla kunden till ett Fortnox-kundnummer i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
+  if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">${c.internal?'Välj kundnumret för intern tid i Fortnox':'Koppla kunden till ett Fortnox-kundnummer'} i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
   const t=tm(c), max=Math.max(1,...t.users.map(u=>u.hours)), upd=new Date(S.tid.updated);
   const big=t.budget?(t.left<0?`<b class="over">${fH(-t.left)}</b><span>över budget på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av ${fH(t.budget)}</span>`):`<b>${fH(t.hours)}</b><span>rapporterat i ${mn}</span>`;
   const sub=[t.budget?`${fH(t.hours)} rapporterat`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.budget?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
@@ -1129,7 +1146,7 @@ function timeBlock(c){
     ${t.budget?`<div class="tbar big"><i class="${t.status}" style="--w:${pct(t.hours,t.budget)}"></i><u style="--p:${pct(t.pace,t.budget)}" title="Förväntat hittills: ${fH(t.pace)}"></u></div>`:''}
     ${sub?`<p class="tsub">${sub}</p>`:''}
     ${t.users.map(u=>`<div class="tp">${av(u.name)}<span class="nm">${esc(u.name)}</span><span class="tbar"><i style="--w:${pct(u.hours,max)};background:var(--ink3)"></i></span><span class="h">${fH(u.hours)}</span></div>`).join('')||'<div class="empty">Ingen tid rapporterad än den här månaden.</div>'}
-    <p class="tfoot">Från Fortnox${f.auto?' (kopplad på namnet)':''} · uppdaterad ${esc(fD(upd))} ${fT(upd)} · ${cap(t.prevMonth)}: ${fH(t.prevHours)}</p></div>`;
+    <p class="tfoot">Från Fortnox${f.auto?(c.internal?' (interna kunder)':' (kopplad på namnet)'):''} · uppdaterad ${esc(fD(upd))} ${fT(upd)} · ${cap(t.prevMonth)}: ${fH(t.prevHours)}</p></div>`;
 }
 
 /* ============================================================
@@ -1145,10 +1162,11 @@ async function loadAll(){
     normalizeCfg(); S.cfgBase=clone(S.cfg);
     if(!hasAccess()){S.denied=true;S.loading=false;render();return}
     mergeClients(await api.clientFolders());
-    for(const c of vis()) if(!c.listId) await api.ensureList(c).catch(e=>console.warn('Lista',c.name,e));
-    S.items=(await Promise.all(vis().map(c=>api.items(c).catch(e=>{console.warn(e);return []})))).flat();
+    const lists=[...vis(),S.internal];
+    for(const c of lists) if(!c.listId) await api.ensureList(c).catch(e=>console.warn('Lista',c.name,e));
+    S.items=(await Promise.all(lists.map(c=>api.items(c).catch(e=>{console.warn(e);return []})))).flat();
     S.state=await api.loadState().catch(()=>null);
-    [S.tid,S.fx]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null)]);
+    [S.tid,S.fx,S.intShared]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null)]);
     await Promise.all([loadWeek(monday(today())),loadWeek(addD(monday(today()),7))]);
   }catch(e){console.error(e);S.err=e.message}
   S.loading=false; render();
@@ -1198,15 +1216,16 @@ function render(){
 }
 function renderSide(){
   if(gated()){$('#side').innerHTML=`<div class="brand"><span class="wm">Lennox PR</span><span class="prod">Klientdesk</span></div>`;return}
-  const open=S.items.filter(i=>i.status!==DONE), r=S.route;
+  const openAll=S.items.filter(i=>i.status!==DONE), open=openAll.filter(i=>i.client!==INT_NAME), r=S.route;
   const on=k=>r.v===k?' class="on"':'';
-  const mine=open.filter(isMine).length;
+  const mine=openAll.filter(isMine).length, intOpen=openAll.length-open.length;
   $('#side').innerHTML=`
     <div class="brand"><span class="wm">Lennox PR</span><span class="prod">Klientdesk</span></div>
     <button class="find" data-a="pal">${I.search}<span>Sök eller hoppa till…</span><kbd>⌘K</kbd></button>
     <nav class="nav">
       <a href="#overview"${on('overview')}>${I.grid}<span>Alla kunder</span><span class="n">${open.length||''}</span></a>
       <a href="#mine"${on('mine')}>${I.user}<span>Mina uppgifter</span><span class="n">${mine||''}</span></a>
+      <a href="#c-${INT_SLUG}"${r.v==='client'&&r.slug===INT_SLUG?' class="on"':''}>${I.home}<span>${INT_NAME}</span><span class="n">${intOpen||''}</span></a>
       <a href="#media"${on('media')}>${I.news}<span>Publicitet</span><span class="n">${S.mediaLoaded?(S.media.filter(a=>a.date&&pYmd(a.date)>=addD(today(),-7)).length||''):''}</span></a>
       <a href="#reports"${on('reports')}>${I.report}<span>Månadsrapporter</span></a>
       <a href="#monday"${on('monday')}>${I.send}<span>Måndagsuppdatering</span>${today().getDay()===1?'<span class="n" style="color:var(--acc)">Idag</span>':''}</a>
@@ -1220,11 +1239,11 @@ function renderSide(){
 }
 function crumbs(){
   const r=S.route;
-  if(r.v==='client'){const c=S.clients.find(x=>x.slug===r.slug);return `<a href="#overview">Alla kunder</a><span>›</span><b>${esc(c?.name||'')}</b>`}
+  if(r.v==='client'){const c=bySlug(r.slug);return c?.internal?`<b>${INT_NAME}</b>`:`<a href="#overview">Alla kunder</a><span>›</span><b>${esc(c?.name||'')}</b>`}
   return `<b>${{overview:'Alla kunder',mine:'Mina uppgifter',monday:'Måndagsuppdatering',media:'Publicitet',reports:'Månadsrapporter',settings:'Inställningar'}[r.v]||''}</b>`;
 }
 function renderTop(){
-  const c=S.route.v==='client'?S.clients.find(x=>x.slug===S.route.slug):null;
+  const c=S.route.v==='client'?bySlug(S.route.slug):null;
   $('#top').innerHTML=`<button class="btn ghost menu" data-a="menu" aria-label="Öppna menyn">${I.menu}</button>
     <div class="crumbs">${gated()?'':crumbs()}</div>
     <div class="act">${gated()||S.route.v==='settings'?'':`<button class="btn ghost" data-a="refresh" title="Hämta om från Microsoft 365" aria-label="Uppdatera">${I.refresh}</button><button class="btn" data-a="new"${c?` data-client="${esc(c.name)}"`:''}>${I.plus}<span>Ny uppgift</span></button>`}</div>`;
@@ -1275,7 +1294,7 @@ function meetRow(e,showClient){
 function weekStrip(m){
   const ev=weekEv(m), t=ymd(today());
   return `<div class="week">${[0,1,2,3,4].map(d=>{const day=addD(m,d),k=ymd(day),l=ev.filter(e=>ymd(e.start)===k);
-    return `<div class="day${k===t?' today':''}"><h4>${esc(cap(fD(day)))}</h4>${l.map(e=>{const c=clientOf(e);return `<a class="chip${c?'':' none'}" style="--c:${c?c.color:'var(--line)'}" href="${c?`#c-${c.slug}-meetings`:'#monday'}"><time>${fT(e.start)}</time>${esc(e.subject)}</a>`}).join('')||'<span class="none">Inga möten</span>'}</div>`}).join('')}</div>`;
+    return `<div class="day${k===t?' today':''}"><h4>${esc(cap(fD(day)))}</h4>${l.map(e=>{const c=clientOf(e)||(isInternalMeeting(e)?S.internal:null);return `<a class="chip${c?'':' none'}" style="--c:${c?c.color:'var(--line)'}" href="${c?`#c-${c.slug}-meetings`:'#monday'}"><time>${fT(e.start)}</time>${esc(e.subject)}</a>`}).join('')||'<span class="none">Inga möten</span>'}</div>`}).join('')}</div>`;
 }
 const comCount = c=>{const x=S.comments[c.name];return x&&typeof x==='object'?x.replies.length:null};
 
@@ -1302,17 +1321,18 @@ function vOverview(){
 
 /* ---------- Mina uppgifter ---------- */
 function vMine(){
-  const names=new Set(vis().map(c=>c.name)), t=today(), wk=addD(monday(t),7);
+  const names=new Set([...vis().map(c=>c.name),INT_NAME]), t=today(), wk=addD(monday(t),7);
   const mine=S.items.filter(i=>i.status!==DONE&&isMine(i)&&names.has(i.client)).sort(byDue);
   const g=[['Försenade',mine.filter(i=>isLate(i))],['Den här veckan',mine.filter(i=>i.due&&!isLate(i)&&pYmd(i.due)<wk)],['Senare',mine.filter(i=>i.due&&pYmd(i.due)>=wk)],['Inget datum',mine.filter(i=>!i.due)]];
-  const nc=new Set(mine.map(i=>i.client)).size;
-  return `<div class="wrap"><div class="ph"><div><h1>Mina uppgifter</h1><p>${mine.length} öppna hos ${nc} ${nc===1?'kund':'kunder'}</p></div></div>
+  const nc=new Set(mine.filter(i=>i.client!==INT_NAME).map(i=>i.client)).size, ni=mine.filter(i=>i.client===INT_NAME).length;
+  return `<div class="wrap"><div class="ph"><div><h1>Mina uppgifter</h1><p>${mine.length} öppna${nc?` hos ${nc} ${nc===1?'kund':'kunder'}`:''}${ni?`${nc?' och':','} ${ni} ${ni===1?'intern':'interna'}`:''}</p></div></div>
     <div class="list">${g.filter(x=>x[1].length).map(([l,a])=>`<div class="grp">${l}<span class="n">${a.length}</span></div>${a.map(i=>itemRow(i,true)).join('')}`).join('')||'<div class="empty">Inget är tilldelat dig. Lägg till med ”Ny uppgift”.</div>'}</div></div>`;
 }
 
 /* ---------- Kundsida ---------- */
 function vClient(){
-  const c=S.clients.find(x=>x.slug===S.route.slug);
+  const c=bySlug(S.route.slug);
+  if(c?.internal) return vInternal(c);
   if(!c) return `<div class="wrap"><div class="box">${S.allClients?.some(x=>x.slug===S.route.slug)?'Du är inte med i projektgruppen för den här kunden. Be projektledaren eller en administratör lägga till dig.':'Den kunden finns inte i kundmappen.'} <a class="lnk" href="#overview">Tillbaka till alla kunder</a></div></div>`;
   const tab=S.route.tab, items=S.items.filter(i=>i.client===c.name), open=items.filter(i=>i.status!==DONE);
   const tabs=[['overview','Översikt'],['items',`Uppgifter <span class="n">${open.length||''}</span>`],['files','Filer'],['meetings','Möten'],['cal','Kalender'],['media','Publicitet'],['update','Veckouppdatering'],['report','Månadsrapport']];
@@ -1331,6 +1351,50 @@ function vClient(){
       <div class="meta"><span class="dest">${I.teams} ${c.teamId?esc(c.dest||'Teams-kanal'):'Ingen Teams-kanal vald'}</span>${c.domains.length?`<span>${esc(c.domains.join(', '))}</span>`:''}${live&&c.webUrl?`<a class="lnk" href="${esc(c.webUrl)}" target="_blank" rel="noopener">Mappen i SharePoint ${I.ext}</a>`:''}${live&&c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Uppgiftslistan ${I.ext}</a>`:''}</div></div>${(()=>{const pp=peopleOf(c.name);return `<button class="btn ghost pgb" data-a="projopen" title="Projektgrupp">${pp.length?avs({owner:pp.map(nameOf).join(', ')}):av('')}<span>${pp.length?(pp.length===1?'1 i projektet':pp.length+' i projektet'):'Ingen projektgrupp'}</span></button>`})()}</div>
     <nav class="tabs">${tabs.map(([k,l])=>`<a href="#c-${c.slug}${k==='overview'?'':'-'+k}" class="${tab===k?'on':''}">${l}</a>`).join('')}</nav>
     ${body}</div>`;
+}
+/* ---------- Lennox internt ---------- */
+function vInternal(c){
+  const tab=['items','meetings'].includes(S.route.tab)?S.route.tab:'overview', items=S.items.filter(i=>i.client===c.name), open=items.filter(i=>i.status!==DONE);
+  const tabs=[['overview','Översikt'],['items',`Uppgifter <span class="n">${open.length||''}</span>`],['meetings','Möten']];
+  const body=tab==='items'?cItems(c,items):tab==='meetings'?iMeetings():iOverview(c,open);
+  return `<div class="wrap">
+    <div class="ch"><i class="dot big" style="--c:${c.color}"></i><div><h1>${INT_NAME}</h1>
+      <div class="meta"><span>Byråns egna uppgifter och möten. Alla i Klientdesk ser uppgifterna här.</span>${S.mode==='live'&&c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Uppgiftslistan ${I.ext}</a>`:''}</div></div></div>
+    <nav class="tabs">${tabs.map(([k,l])=>`<a href="#c-${c.slug}${k==='overview'?'':'-'+k}" class="${tab===k?'on':''}">${l}</a>`).join('')}</nav>
+    ${body}</div>`;
+}
+/* Mina interna möten: ur den inloggades egen kalender, de närmaste två veckorna. Bara hen ser dem. */
+function intMine(){const m=monday(today()),now=new Date();return [...weekEv(m),...weekEv(addD(m,7))].filter(e=>e.end>now&&isInternalMeeting(e)).sort((a,b)=>a.start-b.start)}
+/* Delade möten: interna möten med Outlook-kategorin, både mina egna och de som jobbet hittat i kollegornas kalendrar. */
+function intShared(){
+  const now=new Date(), until=addD(today(),15), seen=new Set(), out=[];
+  const add=x=>{const k=x.uid||(x.subject+'|'+(+x.start));if(seen.has(k))return;seen.add(k);out.push(x)};
+  for(const e of intMine().filter(isSharedMeeting)) add({uid:e.uid,subject:e.subject,start:e.start,end:e.end,organizer:e.organizer,web:e.web,mine:true});
+  for(const x of S.intShared?.meetings||[]){const st=new Date(x.start),en=new Date(x.end);if(!(en>now&&st<until))continue;add({uid:x.uid,subject:x.subject||'(Utan rubrik)',start:st,end:en,organizer:x.organizer||'',web:'',mine:false})}
+  return out.sort((a,b)=>a.start-b.start);
+}
+const intRow = e=>`<div class="row mt"><time>${esc(fD(e.start))} · ${fT(e.start)}</time><span class="t">${esc(e.subject)}</span>${isSharedMeeting(e)?`<span class="tag" title="Har kategorin ${esc(intCategory())} i Outlook, så alla ser det">Delat</span>`:''}${e.organizer&&e.organizer!==S.me.name?`<span class="m">${esc(e.organizer)}</span>`:''}${S.mode==='live'&&e.web?`<a class="lnk" href="${esc(e.web)}" target="_blank" rel="noopener">Outlook ${I.ext}</a>`:''}</div>`;
+const sharedRow = x=>`<div class="row mt"><time>${esc(fD(x.start))} · ${fT(x.start)}</time><span class="t">${esc(x.subject)}</span>${x.mine?'':'<span class="tag">Du är inte inbjuden</span>'}${x.organizer?`<span class="m">${esc(x.organizer)}</span>`:''}</div>`;
+const intHowTo = ()=>`<div class="blk"><h3>Dela ett internt möte</h3><p class="hint">Interna möten (bara Lennox med) är privata: du ser bara dina egna, och de hamnar inte i någon veckouppdatering. Vill du att alla ska se ett möte, sätt kategorin <b>${esc(intCategory())}</b> på det i Outlook. Möten som är markerade som privata i Outlook delas aldrig. Delade möten från kollegornas kalendrar uppdateras några gånger om dagen.</p></div>`;
+function iOverview(c,open){
+  const sh=intShared().slice(0,6), mine=intMine().slice(0,6);
+  return `<div class="two"><div>
+    <div class="blk"><h3>Delade möten</h3><div class="list">${sh.map(sharedRow).join('')||`<div class="empty">Inga delade möten de närmaste två veckorna.</div>`}</div></div>
+    <div class="blk"><h3>Öppna uppgifter <a class="lnk sp" href="#c-${c.slug}-items" style="font:500 13px Inter,sans-serif">Visa alla</a></h3><div class="list">${quickAdd(c.name)}${open.sort(byDue).map(i=>itemRow(i)).join('')||'<div class="empty">Inga öppna interna uppgifter.</div>'}</div></div>
+  </div><div>
+    <div class="blk"><h3>Mina interna möten</h3><p class="hint" style="margin:-4px 0 8px">Bara du ser den här listan. Den kommer från din egen kalender.</p><div class="list">${mine.map(intRow).join('')||'<div class="empty">Inga interna möten de närmaste två veckorna.</div>'}</div></div>
+    ${c.time?timeBlock(c):''}
+    ${intHowTo()}
+  </div></div>`;
+}
+function iMeetings(){
+  const sh=intShared(), mine=intMine();
+  return `<div class="two"><div>
+    <div class="blk"><h3>Delade möten</h3><p class="hint" style="margin:-4px 0 8px">Alla i Klientdesk ser de här, de närmaste två veckorna.</p><div class="list">${sh.map(sharedRow).join('')||'<div class="empty">Inga delade möten de närmaste två veckorna.</div>'}</div></div>
+  </div><div>
+    <div class="blk"><h3>Mina interna möten</h3><p class="hint" style="margin:-4px 0 8px">Bara du ser den här listan.</p><div class="list">${mine.map(intRow).join('')||'<div class="empty">Inga interna möten de närmaste två veckorna.</div>'}</div></div>
+    ${intHowTo()}
+  </div></div>`;
 }
 function cOverview(c,open){
   const m=monday(today()), now=new Date(), ev=[...weekEv(m),...weekEv(addD(m,7))].filter(e=>clientOf(e)===c&&e.end>now).slice(0,5);
@@ -2207,6 +2271,13 @@ function vSettings(){
         </div></div>`).join('')||'<p class="hint">Inga kundmappar hittades.</p>'}
     </section>
     <datalist id="fxlist">${(S.tid?.customers||[]).map(x=>`<option value="${esc(x.number)}">${esc(x.number)} – ${esc(x.name)}</option>`).join('')}</datalist>
+    <section><h2>${INT_NAME}</h2><p class="lead">Byråns egna uppgifter och möten. Alla användare ser de interna uppgifterna och kan lägga till nya. Interna möten, där bara Lennox är med, visas bara för den som är med på mötet. Sätter någon Outlook-kategorin nedan på ett möte syns det för alla under ${INT_NAME}.</p>
+      <div class="frm"><div><label class="lbl" for="s-icat">Outlook-kategori för delade möten</label><input class="in" id="s-icat" data-ig="category" value="${esc(icfg().category||'')}" placeholder="${INT_NAME}" autocomplete="off"><span class="hint">Skapa kategorin i Outlook med samma namn hos alla, och sätt den på möten som alla ska se. Möten som är markerade som privata delas aldrig.</span></div></div>
+      <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="post" ${icfg().post?'checked':''}> Posta en intern veckouppdatering på måndagar</label></div>
+      ${icfg().post?`<div class="frm" style="margin-top:8px"><div><label class="lbl" for="s-ihook">Workflows-webhook för den interna kanalen</label><input class="in" id="s-ihook" data-ig="webhook" value="${esc(icfg().webhook||'')}" placeholder="https://…" autocomplete="off"><span class="hint">Skapa arbetsflödet i den interna Teams-kanalen på samma sätt som för en kund. Inlägget tar med veckans interna uppgifter och de delade mötena.${icfg().webhook&&!C.okWebhook(icfg().webhook)?' <b>Adressen är inte en Teams-adress, så inget postas.</b>':''}</span></div></div>`:''}
+      <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="time" ${icfg().time?'checked':''}> Visa intern tid från Fortnox</label></div>
+      ${icfg().time?`<div class="frm" style="margin-top:8px"><div><label class="lbl" for="s-ifx">Fortnox-kundnummer för intern tid</label><input class="in" id="s-ifx" data-ig="fortnox" list="fxlist" value="${esc((icfg().fortnox||[]).join(', '))}" placeholder="${esc((S.tid?.customers||[]).filter(x=>x.internal).map(x=>x.number).join(', ')||'t.ex. 1')}" autocomplete="off"><span class="hint">Byråns interna kund eller kunder i Fortnox, flera med komma. Tom ruta: de kunder Fortnox markerar som interna. Timmarna visas per person under ${INT_NAME}, utan budget.</span></div></div>`:''}
+    </section>
     <section><h2>Fortnox</h2><p class="lead">Rapporterad tid hämtas från Fortnox varje timme på vardagar och precis före måndagsuppdateringen. Klientdesk visar tid kvar av månadens timmar per kund och hur mycket var och en har lagt, och samma siffror står i veckouppdateringen.</p>
       ${fxStatus()}
       <div class="frm" style="margin-top:12px"><div><label class="lbl" for="s-fxid">Fortnox Client-ID</label><input class="in" id="s-fxid" data-g="fortnoxClientId" value="${esc(S.cfg.fortnoxClientId||CD.fortnoxClientId||'')}" placeholder="från Fortnox utvecklarportal" autocomplete="off"><span class="hint">Inte hemligt. Client-Secret läggs bara i GitHub.</span></div>
@@ -2430,7 +2501,7 @@ function openDrawer(item,isNew){
     <textarea id="d-title" class="in ttl" rows="2" placeholder="Vad behöver göras?" aria-label="Rubrik">${esc(i.title)}</textarea>
     <label class="lbl">Status</label><div class="seg" id="d-st">${STATUSES.map(s=>`<button data-a="dst" data-s="${s}" class="${i.status===s?'on':''}">${stIcon(s)} ${s}</button>`).join('')}</div>
     <div class="g2">
-      <div><label class="lbl" for="d-client">Kund</label><select id="d-client" class="in">${vis().map(c=>`<option ${c.name===i.client?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="d-client">Kund eller internt</label><select id="d-client" class="in">${[...vis(),S.internal].filter(Boolean).map(c=>`<option ${c.name===i.client?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div><label class="lbl" for="d-due">Klart senast</label><input id="d-due" type="date" class="in" value="${esc(i.due)}"></div>
     </div>
     <label class="lbl" for="d-act">Aktivitet</label>${S.actCol[cByName(i.client)?.listId]===false?`<input id="d-act" class="in" disabled value="" placeholder="Kolumnen saknas" title="Listan saknar kolumnen Aktivitet och Klientdesk fick inte lägga till den. Be en ägare av webbplatsen öppna Klientdesk en gång, eller lägg till en textkolumn med namnet Activity i listan.">`:`<input id="d-act" class="in" list="d-acts" value="${esc(i.activity||'')}" placeholder="t.ex. Almedalen" autocomplete="off">`}<datalist id="d-acts">${activitiesFor(i.client).map(a=>`<option value="${esc(a)}"></option>`).join('')}</datalist>
@@ -2527,7 +2598,7 @@ function drawerField(id){
   if(!S.dr.isNew&&(p.title===undefined||p.title)) saveItem(S.dr.orig,p);
 }
 function newItem(client,extra){
-  const c=client||(S.route.v==='client'?S.clients.find(x=>x.slug===S.route.slug)?.name:'')||vis()[0]?.name||'';
+  const c=client||(S.route.v==='client'?bySlug(S.route.slug)?.name:'')||vis()[0]?.name||'';
   openDrawer({title:'',client:c,owner:S.me.name,ownerEmail:S.me.email,due:'',status:TODO,notes:'',completed:'',meeting:'',...(extra||{})},true);
 }
 function commentToItem(c,id){
@@ -2566,7 +2637,7 @@ let palSel=0;
 function palCmds(){
   const go=h=>()=>{location.hash=h};
   return [
-    {l:'Alla kunder',h:'Gå till',run:go('overview')},{l:'Mina uppgifter',h:'Gå till',run:go('mine')},{l:'Måndagsuppdatering',h:'Gå till',run:go('monday')},
+    {l:'Alla kunder',h:'Gå till',run:go('overview')},{l:'Mina uppgifter',h:'Gå till',run:go('mine')},{l:INT_NAME,h:'Gå till',dot:'#78716c',run:go('c-'+INT_SLUG)},{l:`${INT_NAME} · Möten`,h:'Gå till',dot:'#78716c',run:go(`c-${INT_SLUG}-meetings`)},{l:'Måndagsuppdatering',h:'Gå till',run:go('monday')},
     {l:'Publicitet',h:'Gå till',run:go('media')},{l:'Månadsrapporter',h:'Gå till',run:go('reports')},{l:'Lägg till artikel',h:'',run:()=>newMedia()},{l:'Ny uppgift',h:'C',run:()=>newItem()},{l:'Inställningar',h:'Gå till',run:go('settings')},{l:'Hämta om från Microsoft 365',h:'',run:refresh},
     ...vis().flatMap(c=>[{l:c.name,h:'Kund',dot:c.color,run:go('c-'+c.slug)},{l:`${c.name} · Filer`,h:'Kund',dot:c.color,run:go(`c-${c.slug}-files`)},{l:`${c.name} · Publicitet`,h:'Kund',dot:c.color,run:go(`c-${c.slug}-media`)},{l:`${c.name} · Veckouppdatering`,h:'Kund',dot:c.color,run:go(`c-${c.slug}-update`)},{l:`${c.name} · Månadsrapport`,h:'Kund',dot:c.color,run:go(`c-${c.slug}-report`)},{l:`${c.name} · Kalender`,h:'Kund',dot:c.color,run:go(`c-${c.slug}-cal`)}]),
     ...S.items.filter(i=>i.status!==DONE).map(i=>({l:i.title,h:i.client,run:()=>openDrawer(i)})),
@@ -2722,6 +2793,11 @@ document.addEventListener('change',e=>{
     u.role=t.value==='admin'?'admin':'user'; saveSoon(); if(S.folders)mergeClients(S.folders); render(); return}
   if(e.target.dataset?.plead!==undefined){setLead(e.target.dataset.plead,e.target.value);return}
   if(e.target.dataset?.demoas!==undefined){store.set('demoAs',e.target.value);location.reload();return}
+  if(e.target.dataset?.ig){const t=e.target,k=t.dataset.ig,ic=S.internal;if(!ic)return;
+    let v=t.type==='checkbox'?t.checked:t.value.trim();
+    if(k==='webhook'&&v&&!C.okWebhook(v)){toast('Det här är inte en webhook från Teams Workflows. Kopiera adressen från arbetsflödet i Teams (den slutar på powerplatform.com eller logic.azure.com).',true);t.value=ic.webhook||'';return}
+    if(k==='fortnox') v=v.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);
+    setClientCfg(ic,{[k]:v}); if(t.type==='checkbox') render(); return}
   if(['mondayTime','calendarUser','fortnoxClientId'].includes(e.target.dataset?.g)){S.cfg[e.target.dataset.g]=e.target.value.trim();saveSoon();render();return}
   const t=e.target;
   if(t.id==='m-file') return uploadPdf(t.files?.[0]);

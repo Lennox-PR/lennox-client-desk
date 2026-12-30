@@ -9,6 +9,7 @@
 
 import { createRequire } from 'node:module';
 import { C, readConfig, graphClient, mergeClients, isMain, hasJobLogin } from './lib.mjs';
+import { collectShared } from './internt.mjs';
 
 const require = createRequire(import.meta.url);
 const docx = require('docx');
@@ -49,15 +50,16 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   log(`${clients.length} kunder, ${clients.filter(c => c.webhook).length} med webhook.`);
 
   /* ---- uppgifter ---- */
-  const items = {};
-  for (const c of clients) {
+  const readItems = async (listId, name) => {
     // Listor som ännu inte har kolumnen Aktivitet (den läggs till när någon öppnar Klientdesk) läses utan den.
-    const sel = act => `/sites/${site.id}/lists/${c.listId}/items?$select=id,lastModifiedDateTime&$expand=fields($select=Title,Owner,OwnerEmail,Due,Status,Notes,Completed,Meeting${act ? ',Activity' : ''})&$top=500`;
-    items[c.name] = !c.listId ? [] : (await gAll(sel(true)).catch(() => gAll(sel(false))).catch(() => [])).map(x => {
+    const sel = act => `/sites/${site.id}/lists/${listId}/items?$select=id,lastModifiedDateTime&$expand=fields($select=Title,Owner,OwnerEmail,Due,Status,Notes,Completed,Meeting${act ? ',Activity' : ''})&$top=500`;
+    return !listId ? [] : (await gAll(sel(true)).catch(() => gAll(sel(false))).catch(() => [])).map(x => {
       const f = x.fields || {};
-      return { id: x.id, client: c.name, title: f.Title || '', owner: f.Owner || '', due: f.Due ? C.ymd(new Date(f.Due)) : '', status: C.STATUSES.includes(f.Status) ? f.Status : C.STATUSES[0], completed: f.Completed ? C.ymd(new Date(f.Completed)) : '', modified: x.lastModifiedDateTime ? C.ymd(new Date(x.lastModifiedDateTime)) : '', activity: f.Activity || '' };
+      return { id: x.id, client: name, title: f.Title || '', owner: f.Owner || '', due: f.Due ? C.ymd(new Date(f.Due)) : '', status: C.STATUSES.includes(f.Status) ? f.Status : C.STATUSES[0], completed: f.Completed ? C.ymd(new Date(f.Completed)) : '', modified: x.lastModifiedDateTime ? C.ymd(new Date(x.lastModifiedDateTime)) : '', activity: f.Activity || '' };
     });
-  }
+  };
+  const items = {};
+  for (const c of clients) items[c.name] = await readItems(c.listId, c.name);
 
   /* ---- kalendrar: externa händelser de närmaste två veckorna (bara kunder med webhook) ---- */
   const cal = {};
@@ -140,6 +142,31 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       run.clients[c.name] = { posted: true, at: new Date().toISOString() }; posted++;
       log(`Kund ${idx}: postad.`);
     } catch (err) { errors++; run.clients[c.name] = { posted: false, error: err.message }; log(`Kund ${idx}: kunde inte posta (${err.message}).`); }
+  }
+  /* ---- Lennox internt (valfritt, Inställningar › Lennox internt) ----
+     Veckans interna uppgifter och de interna möten som någon har satt Outlook-kategorin på. Andra interna möten,
+     t.ex. 1:1-samtal, tas aldrig med. */
+  const ic = cfg.internal || {};
+  if (ic.post && ic.webhook) {
+    if (!C.okWebhook(ic.webhook)) { errors++; run.internal = { posted: false, error: 'webhooken är inte en Teams-adress' }; log('Lennox internt: webhooken är inte en adress för Teams-arbetsflöden – inget postat.'); }
+    else {
+      const its = await readItems(ic.listId, C.INT_NAME);
+      const { meetings, fail } = await collectShared({ gAll, cfg, clients, from: week, to: C.addD(week, 7) });
+      const nums = (ic.fortnox || []).length ? ic.fortnox.map(String) : (tid?.customers || []).filter(x => x.internal).map(x => String(x.number));
+      const time = ic.time && tid && nums.length ? C.timeSummary(tid, nums, 0, day) : null;
+      if (!meetings.length && !its.some(i => i.status !== 'Klar')) { run.internal = { posted: false, skipped: 'inget att rapportera' }; log('Lennox internt: inget att rapportera.'); }
+      else {
+        const desk = CD.appUrl ? CD.appUrl.replace(/#.*$/, '') + '#c-' + C.INT_SLUG : '';
+        const model = C.updateModel({ client: { name: C.INT_NAME, slug: C.INT_SLUG }, week, events: meetings, items: its, agendas: {}, intro: cfg.intro, outro: cfg.outro, links: { list: ic.listUrl, desk }, now: day, time, cal: [] });
+        if (dry) run.internal = { posted: false, dryRun: true };
+        else try {
+          const r = await fetch(ic.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(C.webhookPayload(C.updateCard(model))) });
+          if (!r.ok) throw new Error(`webhooken svarade ${r.status}`);
+          run.internal = { posted: true, at: new Date().toISOString() }; posted++;
+          log(`Lennox internt: postad (${meetings.length} delade möten${fail ? `, ${fail} ${fail === 1 ? 'kalender' : 'kalendrar'} gick inte att läsa` : ''}).`);
+        } catch (err) { errors++; run.internal = { posted: false, error: err.message }; log(`Lennox internt: kunde inte posta (${err.message}).`); }
+      }
+    }
   }
   run.errors = errors;
   log(`${posted} veckouppdateringar postade, ${errors} fel.`);

@@ -12,6 +12,7 @@ Projektdesk för Lennox PR:s kundarbete, byggd på Microsoft 365.
 - **Månadsrapport**: en rapport per kund och månad med tid per person från Fortnox, uppgifter som blev klara, möten och publicitet. Den går att redigera direkt i Klientdesk och laddas ner som Word eller PDF. När den markeras som klar sparas den som Word i kundens mapp.
 - **Aktiviteter**: en uppgift kan märkas med den aktivitet den hör till, t.ex. Almedalen. Då kan du se allt som ska göras för en aktivitet, och måndagens uppdatering sorterar uppgifterna per aktivitet.
 - **Kalender per kund**: möten, uppgifter med datum, planerade aktiviteter ur årsplaner och workshops, kundens egna händelser och externa händelser att känna till eller nyhetshaka på, färgkodade per typ. Claude fyller på varje vecka, och du kan hämta in mer från kundens Claude-projekt.
+- **Lennox internt**: byråns egna uppgifter och möten på en egen sida, som alla användare ser. Interna möten är privata för deltagarna tills någon sätter Outlook-kategorin *Lennox internt* på dem. En intern veckouppdatering i Teams och intern tid från Fortnox går att slå på.
 - **I Teams**: varje kanal har kundens uppgiftslista som flik, där vem som helst kan ändra status. Svar på veckouppdateringen syns i Klientdesk och kan göras om till uppgifter med ett klick.
 
 Adress: **https://lennox-pr.github.io/lennox-client-desk/**
@@ -27,6 +28,7 @@ Adress: **https://lennox-pr.github.io/lennox-client-desk/**
 | Måndagsjobbet | GitHub Actions (`.github/workflows/monday.yml`, `automation/monday.mjs`) | Läser kalendrarna för alla i kundernas projektgrupper, skapar dagordningar, postar uppdateringarna och skriver resultatet i `_klientdesk/state.json`. |
 | Tid | Fortnox → GitHub Actions (`.github/workflows/fortnox.yml`, `automation/fortnox.mjs`) → `_klientdesk/tid.json` | Varje timme på vardagar summeras rapporterad tid per kund och person för förra och den här månaden. De senaste 13 månaderna sparas, så att månadsrapporterna har tiden. |
 | Kalender | SharePoint-listan ”Kalender – Kundnamn” + GitHub Actions (`.github/workflows/kalender.yml`, `automation/kalender.mjs`) | Möten och uppgifter visas direkt. Varje morgon läses kundernas kalenderflöden, och varje måndag läser Claude planeringsfiler och letar externa händelser. |
+| Lennox internt | SharePoint-listan ”Uppgifter – Lennox internt” + GitHub Actions (`.github/workflows/internt.yml`, `automation/internt.mjs`) → `_klientdesk/internt.json` | Interna uppgifter i en egen lista. Varannan timme på vardagar sparas de interna möten som någon har satt Outlook-kategorin för delade möten på, så att alla ser dem. Inställningarna ligger under `internal` i `config.json`. |
 | Månadsrapporter | `_klientdesk/rapporter`, en fil per kund och månad | Redigeras i appen. När en rapport markeras som klar sparas en Word-fil i kundens mapp, standard `Rapporter`. |
 | Publicitet | Retriever-flöden → GitHub Actions (`.github/workflows/media.yml`, `automation/media.mjs`) → SharePoint-listan ”Publicitet – Kundnamn” | Varje timme 06–22 läses kundernas flöden. Nya artiklar sparas och aviseras i kundens kanal. |
 | Postning i Teams | En Workflows-webhook per kanal | Microsoft tillåter inte att ett automatiskt jobb postar vanliga kanalmeddelanden direkt, så inlägget går via kanalens arbetsflöde och visas som ”Gabe Karp via Workflows”. |
@@ -233,6 +235,20 @@ E-postadresser i `admins` i `config.js` är alltid administratörer och kan inte
 
 **Samtidiga ändringar.** Klientdesk läser om inställningarna precis innan den sparar och lägger bara på det du själv ändrat, så att en projektledare och en administratör inte skriver över varandra.
 
+## Lennox internt
+
+Sidan **Lennox internt** (i menyn under Mina uppgifter) är byråns egen arbetsyta, för det som inte hör till en kund.
+
+- **Uppgifter**: en egen uppgiftslista med samma funktioner som kundernas, med ansvariga, datum och aktiviteter. Alla användare ser den och kan lägga till uppgifter. Interna uppgifter som är dina står också under **Mina uppgifter**.
+- **Interna möten** är möten där bara Lennox är med (alla deltagare har en adress på någon av användarnas domäner) och som inte hör till en kund, till exempel via kundens nyckelord. De är **privata**: var och en ser bara sina egna, från sin egen kalender, och de hamnar aldrig i någon veckouppdatering.
+- **Delade möten**: sätter någon av deltagarna Outlook-kategorin *Lennox internt* på ett internt möte syns det för alla under Lennox internt. Kategorin är personlig i Outlook, så det räcker att en person sätter den. Möten som är markerade som privata delas aldrig. Jobbet `internt.yml` läser användarnas kalendrar varannan timme på vardagar och sparar de delade mötena i `_klientdesk/internt.json`. Det använder samma kalenderåtkomst som måndagsjobbet, så den som ska få sina delade möten med måste finnas i Klientdesk-gruppen (installationens steg 3).
+- **Inställningar → Lennox internt** (administratörer):
+  - **Outlook-kategori** för delade möten. Standard är *Lennox internt*; välj samma namn hos alla.
+  - **Intern veckouppdatering** (av från början): måndagsjobbet postar veckans interna uppgifter och de delade mötena i en intern Teams-kanal. Skapa kanalens Workflows-webhook på samma sätt som för en kund (steg 6) och klistra in den.
+  - **Intern tid från Fortnox** (av från början): visar timmar per person på byråns interna kund i Fortnox, utan budget. Ange det interna kundnumret, eller lämna rutan tom för de kunder Fortnox markerar som interna.
+
+Lennox internt har ingen kundmapp, budget, publicitet, kalender eller månadsrapport.
+
 ## Månadsrapporter
 
 Under **Månadsrapporter** i menyn ser du alla kunder för en månad, och varje kund har fliken **Månadsrapport**. Förra månaden visas först.
@@ -371,6 +387,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | Kalender: *ett kalenderflöde kunde inte läsas* | Kontrollera adressen. Status per flöde syns under Inställningar → Kunder. |
 | Uppgifter: fältet Aktivitet säger *Kolumnen saknas* | Listan saknar kolumnen och du fick inte lägga till den. Be någon med ägarbehörighet på kundwebbplatsen öppna kunden i Klientdesk en gång, eller lägg till en textkolumn med namnet `Activity` i listan. Ladda sedan om. |
 | Jobbet: *webhooken svarade 4xx* | Flödet i kanalen är avstängt eller borttaget. Skapa ett nytt och klistra in den nya adressen. |
+| Lennox internt: ett delat möte syns inte | Kontrollera att kategorin heter exakt som under Inställningar › Lennox internt, att mötet inte är privat och att alla deltagare är från Lennox. Delade möten från andras kalendrar uppdateras varannan timme på vardagar (Actions → Interna möten → Run workflow uppdaterar direkt). Den som satt kategorin måste vara användare i Klientdesk och finnas i Klientdesk-gruppen. |
 | Jobbet: *webhooken är inte en adress för Teams-arbetsflöden* | Adressen i Inställningar → Kunder är inte en webhook från Teams. Kopiera den igen från arbetsflödet i kanalen. |
 
 ## Filer
@@ -384,12 +401,14 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `fortnox.html` | Sidan Fortnox skickar tillbaka till när anslutningen godkänts |
 | `automation/monday.mjs` | Måndagsjobbet |
 | `automation/fortnox.mjs` | Hämtar tid från Fortnox |
+| `automation/internt.mjs` | Sparar delade interna möten till Lennox internt |
 | `automation/csp.mjs` | Lägger in sidans säkerhetspolicy vid publiceringen |
 | `automation/media.mjs` | Hämtar publicitet från Retriever och skickar notiser |
 | `automation/kalender.mjs` | Läser kalenderflöden och startar Claude för kundkalendrarna |
 | `automation/lib.mjs` | Delad kod för jobben |
 | `.github/workflows/monday.yml` | Schemat för måndagsjobbet |
 | `.github/workflows/fortnox.yml` | Schemat för Fortnox-tid |
+| `.github/workflows/internt.yml` | Schemat för delade interna möten |
 | `.github/workflows/media.yml` | Schemat för publicitet från Retriever |
 | `.github/workflows/kalender.yml` | Schemat för kundkalendrarna (varje morgon, Claude på måndagar) |
 | `.github/workflows/pages.yml` | Publicering till GitHub Pages |
