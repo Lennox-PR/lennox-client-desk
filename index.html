@@ -258,6 +258,7 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 .tm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 150px auto;gap:4px 8px;margin-bottom:12px;max-width:760px}.tm .tsum{grid-column:1/-1;font-size:12.5px;margin:-1px 0 0 2px}
 .pg{display:grid;grid-template-columns:minmax(0,280px);gap:10px;margin:0 0 14px}.pg .pl{display:flex;align-items:center;gap:8px;min-height:36px}.och.ro{cursor:default}.demoas{display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:13.5px}.demoas select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:3px 8px;background:var(--bg);color:var(--ink)}
 .ch .pgb{margin-left:auto;align-self:center;display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink2)}
+.ch .cgear{align-self:center;margin-left:2px;color:var(--ink2)}.ch .cgear svg{width:16px;height:16px}
 @media(max-width:700px){.tm{grid-template-columns:minmax(0,1fr) auto}.tm [data-tm=email],.tm [data-tm=role]{grid-column:1/-1}.ch .pgb span{display:none}}
 .saved{font-size:13px;color:var(--ok);opacity:0;transition:opacity .2s}
 .saved.on{opacity:1}
@@ -281,6 +282,26 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 .cpost span{flex:1 1 180px}
 .cpost{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:8px 12px;background:var(--side);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink2)}
 .cset{border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;margin-bottom:14px;max-width:820px}
+.secnav{position:sticky;top:-30px;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:4px 14px;padding:40px 0 10px;margin:-30px 0 6px;border-bottom:1px solid var(--line);font-size:13px}
+.set>.ph{margin-bottom:30px}
+@media (max-width:760px){.secnav{top:-22px;padding-top:32px;margin-top:-22px;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}.set>.ph{margin-bottom:22px}.set section{scroll-margin-top:60px}}
+.secnav a{color:var(--ink2);text-decoration:none;padding:2px 0}.secnav a:hover,.secnav a.on{color:var(--ink)}
+.set section{scroll-margin-top:48px}
+.gapsum{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--red);margin:0 0 12px}.gapsum.ok{color:var(--ink2)}.gapsum svg{flex:none}
+.cmd{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
+.clist{position:sticky;top:52px;border:1px solid var(--line);border-radius:12px;padding:8px;max-height:calc(100vh - 140px);overflow:auto}
+.clist .in{height:32px;margin-bottom:6px;width:100%}
+.clist nav a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:14px}
+.clist nav a:hover{background:var(--side)}.clist nav a.on{background:var(--side);font-weight:500}.clist nav a.off .nm{color:var(--ink3)}
+.clist .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clist .st{font-size:12px;min-width:18px;text-align:center;color:var(--ink3)}.clist .st.warn{color:#fff;background:var(--red);border-radius:9px;padding:0 6px}.clist .st.ok svg{width:14px;height:14px;color:var(--ink3)}
+.cpick{display:none}
+.cphead{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.cphead h3{font-size:20px;margin:0}.cphead .nm{display:flex;flex-direction:column}.cphead .btn.dis{opacity:.35;pointer-events:none}
+.scards{display:grid;gap:12px}
+.scard{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.scard>h3{font-size:16px;margin:0 0 2px;display:flex;align-items:center;gap:8px}.scard>h3 svg{width:16px;height:16px;color:var(--ink2)}
+.scard>.hint{margin:0 0 10px}.scard .frm{max-width:none}.scard .frm .in{height:34px}
+@media (max-width:760px){.cmd{grid-template-columns:minmax(0,1fr)}.clist{display:none}.cpick{display:block;width:100%}}
 .cset>.cn{font-size:16px;margin-bottom:2px}
 .cset .frm{max-width:none}
 .cset .frm .in{height:34px}
@@ -558,6 +579,8 @@ const I = {
   refresh:sv('<path d="M13.4 8.6A5.5 5.5 0 112.8 5.6M2.6 2.2v3.6h3.6"/>'),
   copy:sv('<rect x="5.3" y="5.3" width="8.7" height="8.7" rx="1.5"/><path d="M10.7 5.3V3.5c0-.9-.7-1.5-1.5-1.5H3.5C2.6 2 2 2.6 2 3.5v5.7c0 .8.6 1.5 1.5 1.5h1.8"/>'),
   check:sv('<path d="M3 8.5l3.2 3L13 4.5"/>'),
+  chevL:sv('<path d="M10 3.5 5.5 8l4.5 4.5"/>'),
+  chevR:sv('<path d="M6 3.5 10.5 8 6 12.5"/>'),
   teams:sv('<rect x="1.8" y="3.6" width="8" height="8.8" rx="1.4"/><path d="M4.3 6.3h3M5.8 6.3v4"/><circle cx="12.2" cy="4.6" r="1.6"/><path d="M11 7.6h3.2v3.1a1.6 1.6 0 01-3.2 0"/>'),
   doc:sv('<path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/>'),
   chev:sv('<path d="M6 3.5L10.5 8 6 12.5"/>'),
@@ -1367,7 +1390,7 @@ function vClient(){
   const live=S.mode==='live';
   return `<div class="wrap">
     <div class="ch"><i class="dot big" style="--c:${c.color}"></i><div><h1>${esc(c.name)}</h1>
-      <div class="meta"><span class="dest">${I.teams} ${c.teamId?esc(c.dest||'Teams-kanal'):'Ingen Teams-kanal vald'}</span>${c.domains.length?`<span>${esc(c.domains.join(', '))}</span>`:''}${live&&c.webUrl?`<a class="lnk" href="${esc(c.webUrl)}" target="_blank" rel="noopener">Mappen i SharePoint ${I.ext}</a>`:''}${live&&c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Uppgiftslistan ${I.ext}</a>`:''}</div></div>${(()=>{const pp=peopleOf(c.name);return `<button class="btn ghost pgb" data-a="projopen" title="Projektgrupp">${pp.length?avs({owner:pp.map(nameOf).join(', ')}):av('')}<span>${pp.length?(pp.length===1?'1 i projektet':pp.length+' i projektet'):'Ingen projektgrupp'}</span></button>`})()}</div>
+      <div class="meta"><span class="dest">${I.teams} ${c.teamId?esc(c.dest||'Teams-kanal'):'Ingen Teams-kanal vald'}</span>${c.domains.length?`<span>${esc(c.domains.join(', '))}</span>`:''}${live&&c.webUrl?`<a class="lnk" href="${esc(c.webUrl)}" target="_blank" rel="noopener">Mappen i SharePoint ${I.ext}</a>`:''}${live&&c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Uppgiftslistan ${I.ext}</a>`:''}</div></div>${(()=>{const pp=peopleOf(c.name);return `<button class="btn ghost pgb" data-a="projopen" title="Projektgrupp">${pp.length?avs({owner:pp.map(nameOf).join(', ')}):av('')}<span>${pp.length?(pp.length===1?'1 i projektet':pp.length+' i projektet'):'Ingen projektgrupp'}</span></button>${isAdmin()?`<a class="btn ghost cgear" href="#settings-kunder-${c.slug}" title="Inställningar för ${esc(c.name)}" aria-label="Inställningar för ${esc(c.name)}">${I.cog}</a>`:''}`})()}</div>
     <nav class="tabs">${tabs.map(([k,l])=>`<a href="#c-${c.slug}${k==='overview'?'':'-'+k}" class="${tab===k?'on':''}">${l}</a>`).join('')}</nav>
     ${body}</div>`;
 }
@@ -1745,7 +1768,7 @@ function calFeedStatus(c,f){
 function saveCalFeeds(c){setClientCfg(c,{calFeeds:c.calFeeds.filter(f=>f.url).map(f=>({url:f.url,label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'}))})}
 function calSettingsSection(){
   const st=S.rstate, upd=st?.updated?new Date(st.updated):null, claudeOn=st?.claude!==false&&!!st?.claudeAt;
-  return `<section><h2>Kalender</h2><p class="lead">Möten och uppgifter med datum syns direkt i varje kunds kalender. Ett GitHub-jobb läser kundernas kalenderflöden varje morgon. Varje måndag låter det dessutom Claude läsa kundernas årsplaner och workshopanteckningar och leta externa händelser på webben utifrån underlaget om kunden. Claude kör på ditt Claude-konto eller en API-nyckel, se README.</p>
+  return `<section id="sec-kalender"><h2>Kalender</h2><p class="lead">Möten och uppgifter med datum syns direkt i varje kunds kalender. Ett GitHub-jobb läser kundernas kalenderflöden varje morgon. Varje måndag låter det dessutom Claude läsa kundernas årsplaner och workshopanteckningar och leta externa händelser på webben utifrån underlaget om kunden. Claude kör på ditt Claude-konto eller en API-nyckel, se README.</p>
       <div class="auto"><i class="${upd?'':'off'}"></i><span><b>${upd?'Körs automatiskt':'Har inte körts än'}</b></span>${upd?`<span>Senast ${esc(fD(upd))} ${fT(upd)}</span>`:''}${st?.claudeAt?`<span>Claude senast ${esc(fD(new Date(st.claudeAt)))}</span>`:upd?'<span>Claude är inte inkopplat än</span>':''}${ghUrl()&&S.mode==='live'?`<a class="lnk sp" href="${esc(ghUrl('/actions/workflows/kalender.yml'))}" target="_blank" rel="noopener">Körningar i GitHub ${I.ext}</a>`:''}</div>
       <div class="frm"><div class="full"><label class="lbl" for="s-plf">Mapp med årsplaner och workshops i varje kundmapp</label><input class="in" id="s-plf" data-g="planFolder" value="${esc(S.cfg.planFolder)}" placeholder="Planering"><span class="hint">Word, PowerPoint, Excel, PDF och textfiler i mappen (och mappar i den) läses. Bara nya eller ändrade filer läses igen. Kan ändras per kund ovan.</span></div></div>
     </section>`;
@@ -2248,6 +2271,56 @@ function vSettingsUser(){
 }
 
 /* ---------- Inställningar ---------- */
+/* ---------- Inställningar › Kunder: lista till vänster, vald kund till höger ---------- */
+/* Det som saknas för att kunden ska fungera fullt ut. Används för markeringen i listan och summeringen överst. */
+function clientGaps(c){
+  if(c.hidden) return [];
+  const g=[];
+  if(!peopleOf(c.name).length) g.push('projektgrupp');
+  if(!c.domains.length&&!c.keywords.length) g.push('domän eller ord för möten');
+  if(!c.teamId) g.push('Teams-kanal');
+  if(!c.webhook) g.push('webhook'); else if(!C.okWebhook(c.webhook)) g.push('giltig webhook');
+  if(S.tid&&!fxNums(c).numbers.length) g.push('Fortnox-kundnummer');
+  return g;
+}
+function clientSettingsBlock(){
+  const cl=S.clients; if(!cl.length) return '<p class="hint">Inga kundmappar hittades.</p>';
+  const r=S.route, c=(r.v==='settings'&&r.sec==='kunder'&&cl.find(x=>x.slug===r.slug))||cl[0];
+  const gaps=cl.map(x=>[x,clientGaps(x)]), need={};
+  for(const [,g] of gaps) for(const k of g) need[k]=(need[k]||0)+1;
+  const sum=Object.entries(need).map(([k,n])=>`${n} ${n===1?'kund saknar':'kunder saknar'} ${k}`);
+  return `${sum.length?`<div class="gapsum">${I.flag}<span>${esc(sum.join(' · '))}</span></div>`:`<div class="gapsum ok">${I.check}<span>Alla kunder är kompletta.</span></div>`}
+    <div class="cmd">
+      <aside class="clist">
+        <input class="in" type="search" data-csearch placeholder="Sök kund" aria-label="Sök kund">
+        <nav>${gaps.map(([x,g])=>`<a href="#settings-kunder-${x.slug}" data-cname="${esc(fold(x.name))}" class="${x===c?'on':''}${x.hidden?' off':''}"><i class="dot" style="--c:${x.color}"></i><span class="nm">${esc(x.name)}</span>${x.hidden?'<span class="st">Dold</span>':g.length?`<span class="st warn" title="Saknar ${esc(g.join(', '))}">${g.length}</span>`:`<span class="st ok" title="Komplett">${I.check}</span>`}</a>`).join('')}</nav>
+      </aside>
+      <select class="in cpick" data-cpick aria-label="Välj kund">${cl.map(x=>`<option value="${esc(x.slug)}"${x===c?' selected':''}>${esc(x.name)}${clientGaps(x).length?' (saknar '+clientGaps(x).length+')':''}</option>`).join('')}</select>
+      <div class="cpanel">${clientSettings(c)}</div>
+    </div>`;
+}
+function clientSettings(c){
+  const g=clientGaps(c), i=S.clients.indexOf(c), prev=S.clients[i-1], next=S.clients[i+1];
+  const card=(icon,title,lead,body)=>`<div class="scard"><h3>${icon} ${title}</h3>${lead?`<p class="hint">${lead}</p>`:''}${body}</div>`;
+  return `<div class="cphead"><i class="dot big" style="--c:${c.color}"></i><div class="nm"><h3>${esc(c.name)}</h3><span class="hint">${g.length?`Saknar ${esc(g.join(', '))}`:c.hidden?'Dold i Klientdesk':'Komplett'}</span></div>
+      <span class="sp"></span><label class="chk"><input type="checkbox" data-cs="show" data-c="${esc(c.name)}" ${c.hidden?'':'checked'}> Visa</label>
+      <a class="btn sm ghost" href="#c-${c.slug}">Kundsidan</a>
+      <a class="btn sm ghost${prev?'':' dis'}" ${prev?`href="#settings-kunder-${prev.slug}"`:'aria-disabled="true"'} aria-label="Föregående kund" title="${prev?esc(prev.name):''}">${I.chevL||'‹'}</a><a class="btn sm ghost${next?'':' dis'}" ${next?`href="#settings-kunder-${next.slug}"`:'aria-disabled="true"'} aria-label="Nästa kund" title="${next?esc(next.name):''}">${I.chevR||'›'}</a></div>
+    <div class="scards">
+      ${card(I.users||I.user,'Projektgrupp','Vem som leder och är med. De ser kunden, och måndagsjobbet läser deras kalendrar.',projGroup(c))}
+      ${card(I.cal||I.clock,'Möten','E-postdomäner kopplar möten till kunden (alla med @kund.se i inbjudan). Ord i mötesrubriker fångar interna möten om kunden.',`<div class="frm"><div><label class="lbl">E-postdomäner</label><input class="in" data-cs="domains" data-c="${esc(c.name)}" value="${esc(c.domains.join(', '))}" placeholder="kund.se" aria-label="E-postdomäner för ${esc(c.name)}"></div><div><label class="lbl">Ord i mötesrubriker</label><input class="in" data-cs="keywords" data-c="${esc(c.name)}" value="${esc(c.keywords.join(', '))}" placeholder="${esc(c.name.split(' ')[0].toLowerCase())}" aria-label="Ord i mötesrubriker för ${esc(c.name)}"></div></div>`)}
+      ${card(I.teams,'Teams','Kanalen där veckouppdateringen hamnar. Webhooken låter måndagsjobbet posta där.',`<div class="frm"><div><label class="lbl">Teams-kanal</label>${chanSelect(c)}</div><div><label class="lbl">Workflows-webhook (för automatisk postning)</label><input class="in" type="url" data-cs="webhook" data-c="${esc(c.name)}" value="${esc(c.webhook)}" placeholder="https://…powerplatform.com/…" aria-label="Workflows-webhook för ${esc(c.name)}"></div><div class="full hint">${c.listId?`Uppgiftslista: ${c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Öppna i SharePoint ${I.ext}</a> <button class="btn sm ghost" data-a="copylist" data-c="${esc(c.name)}">${I.copy} Kopiera adressen</button> – lägg till den som flik i kanalen (+ › Lists).`:'kopplad'}`:'Uppgiftslistan skapas när kunden visas första gången.'}</div></div>`)}
+      ${card(I.clock,'Tid','Rapporterad tid i Fortnox på kundnumret, och månadens budget.',`<div class="frm"><div><label class="lbl">Fortnox-kundnummer</label><input class="in" data-cs="fortnox" data-c="${esc(c.name)}" list="fxlist" value="${esc(c.fortnox.join(', '))}" placeholder="${(()=>{const f=fxNums(c);return f.auto?esc(f.numbers[0])+' (hittat på namnet)':'t.ex. 1042'})()}" aria-label="Fortnox-kundnummer för ${esc(c.name)}"></div><div><label class="lbl">Timmar per månad</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" data-cs="budget" data-c="${esc(c.name)}" value="${c.budget||''}" placeholder="t.ex. 40" aria-label="Timmar per månad för ${esc(c.name)}"></div></div>`)}
+      ${card(I.news,'Publicitet','',`<div class="frm"><div class="full"><label class="lbl">Retriever-flöden, ett per sökprofil</label>
+            ${c.feeds.map((f,i)=>`<div class="feed"><input class="in" type="url" data-feed="url" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.url)}" placeholder="https://… (RSS-adress från Retriever)" aria-label="Flödesadress"><input class="in" data-feed="campaign" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.campaign)}" placeholder="Kampanj/aktivitet" aria-label="Kampanj för flödet"><button class="btn ghost" data-a="delfeed" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort flödet">${I.x}</button></div>${feedStatus(f)}`).join('')}
+            <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div></div></div>`)}
+      ${card(I.flag,'Kalender','Underlag för Claudes research, årsplaner och kalenderflöden.',`<div class="frm"><div class="full"><label class="lbl" for="brief-${esc(c.slug)}">Underlag om kunden för Claude (kalendern)</label><textarea class="in" id="brief-${esc(c.slug)}" rows="4" data-cs="brief" data-c="${esc(c.name)}" placeholder="Bransch, målgrupper, viktiga frågor, konkurrenter, myndigheter och event att bevaka …">${esc(c.brief)}</textarea>
+            <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${esc(c.name)}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör den i kundens Claude-projekt och klistra in svaret här.</span></div>
+            <label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div><div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
+            ${calFeedRows(c)}
+            <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div></div>`)}
+    </div>`;
+}
 function vSettings(){
   if(!S.cfg) return '<div class="wrap load">Laddar…</div>';
   if(!isAdmin()) return vSettingsUser();
@@ -2255,7 +2328,8 @@ function vSettings(){
   const kv=(k,v)=>`<dt>${k}</dt><dd>${v?esc(v):'<span class="late">saknas</span>'}</dd>`;
   return `<div class="wrap set">
     <div class="ph"><div><h1>Inställningar</h1><p>Ändringar sparas automatiskt <span class="saved" id="saved">· Sparat</span></p></div></div>
-    <section><h2>Anslutning</h2>
+    <nav class="secnav" aria-label="Avsnitt">${[["anslutning","Anslutning"],["anvandare","Användare"],["kunder","Kunder"],["internt",INT_NAME],["fortnox","Fortnox"],["publicitet","Publicitet"],["kalender","Kalender"],["dokument","Dagordningar och rapporter"],["mandag","Måndagsjobbet"]].map(([k,l])=>`<a href="#settings-${k}"${S.route.sec===k?' class="on"':''}>${esc(l)}</a>`).join('')}</nav>
+    <section id="sec-anslutning"><h2>Anslutning</h2>
       ${live?`<p class="lead">Inloggad som <b>${esc(S.me.name)}</b> (${esc(S.me.email)}). De här värdena kommer från <code class="code">config.js</code>${edit?` – <a class="lnk" href="${esc(edit)}" target="_blank" rel="noopener">ändra i GitHub ${I.ext}</a>`:''}.</p>
         <dl class="kv">${kv('SharePoint-webbplats',CD.siteUrl)}${kv('Bibliotek',S.site?.driveName||CD.library||'standard')}${kv('Kundmapp',CD.clientsFolder||'(roten)')}${kv('Adress',CD.appUrl)}</dl>
         ${S.needConfig?'<div class="box acc">Fyll i <b>siteUrl</b> och <b>clientsFolder</b> i config.js och ladda om sidan.</div>':''}
@@ -2268,55 +2342,35 @@ function vSettings(){
         </ol>
         ${store.get('demo',false)&&CD.clientId?'<button class="btn pri" data-a="uselive">Tillbaka till mina data</button>':''}`}
     </section>
-    <section><h2>Användare</h2><p class="lead">Alla som ska kunna logga in i Klientdesk, med samma e-post som deras Microsoft-konto. <b>Administratörer</b> ser alla kunder och hanterar användare och projekt. <b>Användare</b> ser de kunder där de är projektledare eller medlemmar. Alla här kan vara ansvariga för uppgifter; skriv <code class="code">@förnamn</code> när du lägger till en uppgift.</p>
+    <section id="sec-anvandare"><h2>Användare</h2><p class="lead">Alla som ska kunna logga in i Klientdesk, med samma e-post som deras Microsoft-konto. <b>Administratörer</b> ser alla kunder och hanterar användare och projekt. <b>Användare</b> ser de kunder där de är projektledare eller medlemmar. Alla här kan vara ansvariga för uppgifter; skriv <code class="code">@förnamn</code> när du lägger till en uppgift.</p>
       ${noAdminYet()?'<div class="box acc" style="margin-bottom:12px"><b>Ingen administratör är vald än</b>, så alla som loggar in ser allt. Välj Administratör för dig själv nedan.</div>':''}
       ${S.cfg.team.map((t,i)=>{const fixed=cfgAdmins().includes(t.email);return `<div class="tm"><input class="in" data-tm="name" data-i="${i}" value="${esc(t.name)}" placeholder="Namn" aria-label="Namn"><input class="in" data-tm="email" data-i="${i}" value="${esc(t.email)}" placeholder="namn@lennoxpr.se" aria-label="E-post"><select class="in" data-tm="role" data-i="${i}" aria-label="Roll för ${esc(t.name)}"${fixed?' disabled title="Administratör enligt config.js"':''}><option value="user"${!fixed&&t.role!=='admin'?' selected':''}>Användare</option><option value="admin"${fixed||t.role==='admin'?' selected':''}>Administratör</option></select><button class="btn ghost" data-a="delmate" data-i="${i}" aria-label="Ta bort ${esc(t.name)}">${I.x}</button><span class="hint tsum">${t.email?esc(projSummary(t.email)):'<span class="late">Saknar e-post och kan inte logga in</span>'}${t.email===lc(S.me.email)?' · du':''}</span></div>`}).join('')}
       <button class="btn sm" data-a="addmate">${I.plus} Lägg till användare</button>
     </section>
-    <section><h2>Kunder</h2><p class="lead">E-postdomäner kopplar möten till kunden (alla med <code class="code">@kund.se</code> i inbjudan). Ord i mötesrubriker fångar interna möten om kunden. Kanalen är där veckouppdateringen hamnar, och webhooken låter måndagsjobbet posta där.</p>
-      ${S.clients.map(c=>`<div class="cset"><div class="cn"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}<span class="sp"></span><label class="chk"><input type="checkbox" data-cs="show" data-c="${esc(c.name)}" ${c.hidden?'':'checked'}> Visa</label></div>
-        ${projGroup(c)}
-        <div class="frm">
-          <div><label class="lbl">E-postdomäner</label><input class="in" data-cs="domains" data-c="${esc(c.name)}" value="${esc(c.domains.join(', '))}" placeholder="kund.se" aria-label="E-postdomäner för ${esc(c.name)}"></div>
-          <div><label class="lbl">Ord i mötesrubriker</label><input class="in" data-cs="keywords" data-c="${esc(c.name)}" value="${esc(c.keywords.join(', '))}" placeholder="${esc(c.name.split(' ')[0].toLowerCase())}" aria-label="Ord i mötesrubriker för ${esc(c.name)}"></div>
-          <div><label class="lbl">Teams-kanal</label>${chanSelect(c)}</div>
-          <div><label class="lbl">Workflows-webhook (för automatisk postning)</label><input class="in" type="url" data-cs="webhook" data-c="${esc(c.name)}" value="${esc(c.webhook)}" placeholder="https://…powerplatform.com/…" aria-label="Workflows-webhook för ${esc(c.name)}"></div>
-          <div><label class="lbl">Fortnox-kundnummer</label><input class="in" data-cs="fortnox" data-c="${esc(c.name)}" list="fxlist" value="${esc(c.fortnox.join(', '))}" placeholder="${(()=>{const f=fxNums(c);return f.auto?esc(f.numbers[0])+' (hittat på namnet)':'t.ex. 1042'})()}" aria-label="Fortnox-kundnummer för ${esc(c.name)}"></div>
-          <div><label class="lbl">Timmar per månad</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" data-cs="budget" data-c="${esc(c.name)}" value="${c.budget||''}" placeholder="t.ex. 40" aria-label="Timmar per månad för ${esc(c.name)}"></div>
-          <div class="full"><label class="lbl">Retriever-flöden, ett per sökprofil</label>
-            ${c.feeds.map((f,i)=>`<div class="feed"><input class="in" type="url" data-feed="url" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.url)}" placeholder="https://… (RSS-adress från Retriever)" aria-label="Flödesadress"><input class="in" data-feed="campaign" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.campaign)}" placeholder="Kampanj/aktivitet" aria-label="Kampanj för flödet"><button class="btn ghost" data-a="delfeed" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort flödet">${I.x}</button></div>${feedStatus(f)}`).join('')}
-            <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div></div>
-          <div class="full"><label class="lbl" for="brief-${esc(c.slug)}">Underlag om kunden för Claude (kalendern)</label><textarea class="in" id="brief-${esc(c.slug)}" rows="4" data-cs="brief" data-c="${esc(c.name)}" placeholder="Bransch, målgrupper, viktiga frågor, konkurrenter, myndigheter och event att bevaka …">${esc(c.brief)}</textarea>
-            <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${esc(c.name)}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör den i kundens Claude-projekt och klistra in svaret här.</span></div>
-            <label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div>
-          <div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div>
-          <div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
-            ${calFeedRows(c)}
-            <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div>
-          <div class="full hint">${c.listId?`Uppgiftslista: ${c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Öppna i SharePoint ${I.ext}</a> <button class="btn sm ghost" data-a="copylist" data-c="${esc(c.name)}">${I.copy} Kopiera adressen</button> – lägg till den som flik i kanalen (+ › Lists).`:'kopplad'}`:'Uppgiftslistan skapas när kunden visas första gången.'}</div>
-        </div></div>`).join('')||'<p class="hint">Inga kundmappar hittades.</p>'}
+    <section id="sec-kunder"><h2>Kunder</h2><p class="lead">Välj en kund i listan. En siffra vid kunden betyder att något saknas för att den ska fungera fullt ut.</p>
+      ${clientSettingsBlock()}
     </section>
     <datalist id="fxlist">${(S.tid?.customers||[]).map(x=>`<option value="${esc(x.number)}">${esc(x.number)} – ${esc(x.name)}</option>`).join('')}</datalist>
-    <section><h2>${INT_NAME}</h2><p class="lead">Byråns egna uppgifter och möten. Alla användare ser de interna uppgifterna och kan lägga till nya. Interna möten, där bara Lennox är med, visas bara för den som är med på mötet. Den som är med kan dela ett möte med alla med knappen <b>Dela</b> under ${INT_NAME}, eller genom att sätta Outlook-kategorin nedan på mötet.</p>
+    <section id="sec-internt"><h2>${INT_NAME}</h2><p class="lead">Byråns egna uppgifter och möten. Alla användare ser de interna uppgifterna och kan lägga till nya. Interna möten, där bara Lennox är med, visas bara för den som är med på mötet. Den som är med kan dela ett möte med alla med knappen <b>Dela</b> under ${INT_NAME}, eller genom att sätta Outlook-kategorin nedan på mötet.</p>
       <div class="frm"><div><label class="lbl" for="s-icat">Outlook-kategori för delade möten (valfritt)</label><input class="in" id="s-icat" data-ig="category" value="${esc(icfg().category||'')}" placeholder="${INT_NAME}" autocomplete="off"><span class="hint">Skapa kategorin i Outlook med samma namn hos alla, och sätt den på möten som alla ska se. Möten som är markerade som privata delas aldrig.</span></div></div>
       <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="post" ${icfg().post?'checked':''}> Posta en intern veckouppdatering på måndagar</label></div>
       ${icfg().post?`<div class="frm" style="margin-top:8px"><div><label class="lbl" for="s-ihook">Workflows-webhook för den interna kanalen</label><input class="in" id="s-ihook" data-ig="webhook" value="${esc(icfg().webhook||'')}" placeholder="https://…" autocomplete="off"><span class="hint">Skapa arbetsflödet i den interna Teams-kanalen på samma sätt som för en kund. Inlägget tar med veckans interna uppgifter och de delade mötena.${icfg().webhook&&!C.okWebhook(icfg().webhook)?' <b>Adressen är inte en Teams-adress, så inget postas.</b>':''}</span></div></div>`:''}
       <div style="margin-top:14px"><label class="chk"><input type="checkbox" data-ig="time" ${icfg().time?'checked':''}> Visa intern tid från Fortnox</label></div>
       ${icfg().time?`<div class="frm" style="margin-top:8px"><div><label class="lbl" for="s-ifx">Fortnox-kundnummer för intern tid</label><input class="in" id="s-ifx" data-ig="fortnox" list="fxlist" value="${esc((icfg().fortnox||[]).join(', '))}" placeholder="${esc((S.tid?.customers||[]).filter(x=>x.internal).map(x=>x.number).join(', ')||'t.ex. 1')}" autocomplete="off"><span class="hint">Byråns interna kund eller kunder i Fortnox, flera med komma. Tom ruta: de kunder Fortnox markerar som interna. Timmarna visas per person under ${INT_NAME}, utan budget.</span></div></div>`:''}
     </section>
-    <section><h2>Fortnox</h2><p class="lead">Rapporterad tid hämtas från Fortnox varje timme på vardagar och precis före måndagsuppdateringen. Klientdesk visar tid kvar av månadens timmar per kund och hur mycket var och en har lagt, och samma siffror står i veckouppdateringen.</p>
+    <section id="sec-fortnox"><h2>Fortnox</h2><p class="lead">Rapporterad tid hämtas från Fortnox varje timme på vardagar och precis före måndagsuppdateringen. Klientdesk visar tid kvar av månadens timmar per kund och hur mycket var och en har lagt, och samma siffror står i veckouppdateringen.</p>
       ${fxStatus()}
       <div class="frm" style="margin-top:12px"><div><label class="lbl" for="s-fxid">Fortnox Client-ID</label><input class="in" id="s-fxid" data-g="fortnoxClientId" value="${esc(S.cfg.fortnoxClientId||CD.fortnoxClientId||'')}" placeholder="från Fortnox utvecklarportal" autocomplete="off"><span class="hint">Inte hemligt. Client-Secret läggs bara i GitHub.</span></div>
         <div><label class="lbl" for="s-fxurl">Länk till tidrapporteringen i Fortnox</label><input class="in" id="s-fxurl" data-g="fortnoxTimeUrl" value="${esc(S.cfg.fortnoxTimeUrl||CD.fortnoxTimeUrl||'')}" placeholder="https://apps.fortnox.se/" autocomplete="off"><span class="hint">Knappen ”Rapportera tid” på varje kund öppnar den här sidan. Öppna tidrapporteringen i Fortnox och kopiera adressen. Tomt fält: Fortnox startsida. Bara adresser hos Fortnox fungerar.</span></div></div>
     </section>
-    <section><h2>Publicitet</h2><p class="lead">Varje timme 06–22 läser ett GitHub-jobb kundernas Retriever-flöden. Nya artiklar hamnar i kundens medietracker (SharePoint-listan ”Publicitet – Kund”), och kundens Teams-kanal får en notis. Be Retriever om en RSS-adress per sökprofil och lägg in den under kunden ovan. Kampanjen du anger på flödet sätts på artiklarna och kan ändras per artikel.</p>
+    <section id="sec-publicitet"><h2>Publicitet</h2><p class="lead">Varje timme 06–22 läser ett GitHub-jobb kundernas Retriever-flöden. Nya artiklar hamnar i kundens medietracker (SharePoint-listan ”Publicitet – Kund”), och kundens Teams-kanal får en notis. Be Retriever om en RSS-adress per sökprofil och lägg in den under kunden ovan. Kampanjen du anger på flödet sätts på artiklarna och kan ändras per artikel.</p>
       <div class="auto"><i class="${S.mstate?.updated?'':'off'}"></i><span><b>${S.mstate?.updated?'Hämtas automatiskt':'Har inte körts än'}</b></span>${S.mstate?.updated?`<span>Senast ${esc(fD(new Date(S.mstate.updated)))} ${fT(new Date(S.mstate.updated))}</span>`:''}<span>${vis().reduce((n,c)=>n+c.feeds.filter(f=>f.url).length,0)} flöden</span>${ghUrl()&&S.mode==='live'?`<a class="lnk sp" href="${esc(ghUrl('/actions/workflows/media.yml'))}" target="_blank" rel="noopener">Körningar i GitHub ${I.ext}</a>`:''}</div>
       <h3 style="font-size:19px;margin:20px 0 4px">Räckvidd per medium</h3>
       <p class="hint" style="max-width:640px">Retrievers flöde har inte med räckvidd, så den tas härifrån. Ange räckvidden en gång per medium och typ, till exempel Aftonbladet webb och Aftonbladet print, så fylls den i på alla artiklar därifrån, även de som kommer senare. Grå siffror är en räckvidd som gäller hela mediet. Skriv in en egen siffra för typen så ändras de artiklar som fått den gemensamma. Annonsvärdet anges per artikel.</p>
       ${reachTable()}
     </section>
     ${calSettingsSection()}
-    <section><h2>Dagordningar, uppdateringar och rapporter</h2>
+    <section id="sec-dokument"><h2>Dagordningar, uppdateringar och rapporter</h2>
       <div class="frm">
         <div class="full"><label class="lbl" for="s-agf">Mapp för dagordningar i varje kundmapp</label><input class="in" id="s-agf" data-g="agendaFolder" value="${esc(S.cfg.agendaFolder)}" placeholder="Dagordningar"><span class="hint">Snedstreck för undermapp, t.ex. Mötesanteckningar/Dagordningar. Skapas om den saknas.</span></div>
         <div class="full"><label class="lbl" for="s-rpf">Mapp för månadsrapporter i varje kundmapp</label><input class="in" id="s-rpf" data-g="reportFolder" value="${esc(S.cfg.reportFolder)}" placeholder="Rapporter"><span class="hint">När en månadsrapport markeras som klar sparas den som Word här.</span></div>
@@ -2324,7 +2378,7 @@ function vSettings(){
         <div class="full"><label class="lbl" for="s-out">Sista raden</label><input class="in" id="s-out" data-g="outro" value="${esc(S.cfg.outro)}"></div>
       </div>
     </section>
-    <section><h2>Måndagsjobbet</h2><p class="lead">Varje måndag kl. ${esc(mondayTime())} skapar ett GitHub-jobb dagordningar för veckans kundmöten och postar veckouppdateringen i varje kunds kanal via dess webhook. Mötena hämtas från kalendrarna för alla i kundens projektgrupp, projektledaren och medlemmarna. Samma möte räknas en gång, och privata möten används inte.${ghUrl()?` <a class="lnk" href="${esc(ghUrl('/actions'))}" target="_blank" rel="noopener">Se körningarna i GitHub ${I.ext}</a>`:''}</p>${autoBar(monday(today()))}
+    <section id="sec-mandag"><h2>Måndagsjobbet</h2><p class="lead">Varje måndag kl. ${esc(mondayTime())} skapar ett GitHub-jobb dagordningar för veckans kundmöten och postar veckouppdateringen i varje kunds kanal via dess webhook. Mötena hämtas från kalendrarna för alla i kundens projektgrupp, projektledaren och medlemmarna. Samma möte räknas en gång, och privata möten används inte.${ghUrl()?` <a class="lnk" href="${esc(ghUrl('/actions'))}" target="_blank" rel="noopener">Se körningarna i GitHub ${I.ext}</a>`:''}</p>${autoBar(monday(today()))}
       ${(()=>{const n=(S.allClients||S.clients).filter(c=>!c.hidden&&!peopleOf(c.name).length).length;return n&&!calUser()?`<div class="box acc" style="margin:12px 0"><b>${n} ${n===1?'kund saknar':'kunder saknar'} projektgrupp</b>, så måndagsjobbet läser inga kalendrar för ${n===1?'den':'dem'}. Välj projektgrupp under Kunder, eller en extra kalender nedan.</div>`:''})()}
       <div class="frm" style="margin-top:12px">
         <div><label class="lbl" for="s-cal">Läs även den här kalendern för alla kunder (valfritt)</label><input class="in" id="s-cal" type="email" data-g="calendarUser" list="s-cals" value="${esc(S.cfg.calendarUser||CD.calendarUser||'')}" placeholder="namn@lennoxpr.se"><datalist id="s-cals">${(S.cfg.team||[]).filter(t=>t.email).map(t=>`<option value="${esc(t.email)}">${esc(t.name)}</option>`).join('')}</datalist><span class="hint">T.ex. den som bokar kundmöten utan att vara med i projekten. Brevlådan måste ingå i gruppen som IT gav jobbet kalenderåtkomst till.</span></div>
@@ -2375,6 +2429,8 @@ function afterRender(){
   const r=S.route;
   if(S.mode==='signin'||S.loading||S.err) return;
   if(r.v==='overview') vis().forEach(c=>loadComments(c));
+  if(r.v==='settings'&&r.sec&&S.secShown!==location.hash){S.secShown=location.hash;const el=document.getElementById('sec-'+r.sec);if(el)el.scrollIntoView({block:'start'})}
+  if(r.v!=='settings') S.secShown='';
   if(r.v==='client'){
     const c=S.clients.find(x=>x.slug===r.slug); if(!c) return;
     if(r.tab==='overview'||r.tab==='files') loadKids(c, r.tab==='files'?(S.fs[c.name]?.stack.at(-1).id||c.id):c.id);
@@ -2820,6 +2876,7 @@ document.addEventListener('change',e=>{
     u.role=t.value==='admin'?'admin':'user'; saveSoon(); if(S.folders)mergeClients(S.folders); render(); return}
   if(e.target.dataset?.plead!==undefined){setLead(e.target.dataset.plead,e.target.value);return}
   if(e.target.dataset?.demoas!==undefined){store.set('demoAs',e.target.value);location.reload();return}
+  if(e.target.dataset?.cpick!==undefined){location.hash='#settings-kunder-'+e.target.value;return}
   if(e.target.dataset?.ig){const t=e.target,k=t.dataset.ig,ic=S.internal;if(!ic)return;
     let v=t.type==='checkbox'?t.checked:t.value.trim();
     if(k==='webhook'&&v&&!C.okWebhook(v)){toast('Det här är inte en webhook från Teams Workflows. Kopiera adressen från arbetsflödet i Teams (den slutar på powerplatform.com eller logic.azure.com).',true);t.value=ic.webhook||'';return}
@@ -2864,6 +2921,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.g){S.cfg[t.dataset.g]=t.value.trim();saveSoon();return}
 });
 document.addEventListener('input',e=>{
+  if(e.target.dataset?.csearch!==undefined){const q=fold(e.target.value.trim());document.querySelectorAll('.clist nav a').forEach(a=>{a.style.display=!q||a.dataset.cname.includes(q)?'':'none'});return}
   const t=e.target;
   const rb=t.closest?.('.rbody,.rtitle');
   if(rb&&rb.closest('.rdoc')){const r=S.reports[rb.closest('.rdoc').dataset.file],s=r?.sections[+rb.dataset.i];if(!r||!s)return;if(rb.classList.contains('rbody')){s.edited=true;if(s.id==='summary')$('#rsumhint')?.remove()}reportChanged(r);return}
@@ -2913,6 +2971,7 @@ function route(){
   const h=location.hash.slice(1);
   if(!h||h==='overview') return {v:'overview'};
   if(['mine','monday','media','settings'].includes(h)) return {v:h};
+  const sm=h.match(/^settings-(kunder)-(.+)$/)||h.match(/^settings-([a-z]+)$/); if(sm) return {v:'settings',sec:sm[1],slug:sm[2]||''};
   const rm=h.match(/^reports(?:-(\d{4}-\d{2}))?$/); if(rm) return {v:'reports',month:rm[1]||''};
   const m=h.match(/^c-(.+?)(?:-(items|files|meetings|media|update|report|cal)(?:-(\d{4}-\d{2}))?)?$/);
   return m?{v:'client',slug:m[1],tab:m[2]||'overview',month:m[3]||''}:{v:'overview'};

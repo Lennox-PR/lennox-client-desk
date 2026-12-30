@@ -129,7 +129,8 @@ När måndagsjobbet postar, en eventuell extra kalender och Fortnox Client-ID st
 
 ### 5. Första inloggningen
 
-Öppna appen och logga in. Klientdesk skapar en uppgiftslista per kund och sparar inställningarna i SharePoint. Under **Inställningar**:
+Öppna appen och logga in. Klientdesk skapar en uppgiftslista per kund och sparar inställningarna i SharePoint. Under **Inställningar** hoppar menyn överst mellan avsnitten. Under **Kunder** väljer du kund i listan till vänster (på mobilen i en rullgardin). En röd siffra vid kunden visar hur många saker som saknas, till exempel Teams-kanal, webhook, projektgrupp eller Fortnox-kundnummer, och raden överst summerar det för alla kunder. Varje kund har en egen adress, `#settings-kunder-<kund>`, och administratörer hittar den också via kugghjulet på kundsidan.
+
 
 1. **Användare**: du är administratör om `config.js` kom från Kom igång-sidan. Lägg till kollegorna. Se *Inloggning, användare och projekt* nedan.
 2. **Måndagsjobbet**: välj tid, 07:00–10:00. Jobbet läser kalendrarna för alla i varje kunds projektgrupp. Vill du att någon annans kalender läses för alla kunder, t.ex. den som bokar kundmöten, anger du den som extra kalender.
