@@ -177,6 +177,8 @@ Kräver att Lennox Fortnox har licens för tidredovisning och en integrationslic
    - **Fortnox-kundnummer** (flera går att ange med komma). Kunder som heter samma sak i Fortnox kopplas automatiskt.
    - **Timmar per månad**.
 
+6. **Knappen Rapportera tid.** Varje kund har en knapp under *Tid* som öppnar Fortnox, med kundens kundnummer bredvid så att man väljer rätt kund. Tid rapporteras alltid i Fortnox (Fortnox API låter inte andra program skapa tidrapporter), och Klientdesk visar den. Under **Inställningar → Fortnox** kan du klistra in adressen till tidrapporteringen i Fortnox, så öppnar knappen den sidan direkt. Bara adresser hos Fortnox (`…fortnox.se`) godtas.
+
 Det som räknas är arbetad tid i Fortnox på kundens kundnummer. Frånvaro räknas inte. ”Före plan” betyder att mer tid har gått åt än vad månadens passerade vardagar motsvarar.
 
 Tiden står också i veckouppdateringen i kundens Teams-kanal, så alla i kanalen ser den.

@@ -156,6 +156,8 @@ h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:400;letter-spacing:-.0
 .tabs a.on{color:var(--ink);border-bottom-color:var(--acc)}
 .two{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:36px}
 .two h3,.blk h3{font-size:20px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+.blk h3 .rt{margin-left:auto;font:500 13px Inter,sans-serif}
+.blk h3 .rt .hint{margin:0 0 0 2px}
 .blk{margin-bottom:32px}
 .mt time{color:var(--ink2);font-size:13px;width:132px;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fl{display:flex;align-items:center;gap:10px;padding:0 12px;min-height:40px;border-bottom:1px solid var(--line2)}
@@ -603,6 +605,9 @@ const framed = (()=>{try{return window.self!==window.top}catch{return true}})();
 const mondayTime = ()=>S.cfg?.mondayTime||CD.mondayTime||'08:00';
 const calUser = ()=>S.cfg?.calendarUser||CD.calendarUser||'';
 const fxClientId = ()=>S.cfg?.fortnoxClientId||CD.fortnoxClientId||'';
+/* Länken till tidrapporteringen får bara gå till Fortnox, eftersom inställningarna kan ändras av alla på webbplatsen. */
+const okFxUrl = u=>{try{const x=new URL(String(u||'').trim());return x.protocol==='https:'&&!x.username&&!x.password&&/(^|\.)fortnox\.se$/i.test(x.hostname)}catch{return false}};
+const fxTimeUrl = ()=>{const u=S.cfg?.fortnoxTimeUrl||CD.fortnoxTimeUrl||'';return okFxUrl(u)?u.trim():'https://apps.fortnox.se/'};
 const MONDAY_TIMES = ['07:00','07:30','08:00','08:30','09:00','09:30','10:00'];
 const demoOK = framed||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
@@ -1108,15 +1113,19 @@ function timeCell(c){
   if(!t.budget) return `<span class="tcell"><b>${fH(t.hours)}</b><span class="hint">rapporterat</span></span>`;
   return `<span class="tcell"><b class="${t.status}">${t.left<0?fH(-t.left)+' över':fH(t.left)+' kvar'}</b><span class="tbar"><i class="${t.status}" style="--w:${pct(t.hours,t.budget)}"></i></span></span>`;
 }
+function reportBtn(c){
+  const nums=fxNums(c).numbers;
+  return `<a class="btn sm ghost rt" href="${esc(fxTimeUrl())}" target="_blank" rel="noopener" title="${nums.length?`Välj kund ${esc(nums.join(' eller '))} i Fortnox`:'Öppnar Fortnox'}">${I.clock} Rapportera tid${nums.length?` <span class="hint">kundnr ${esc(nums.join(', '))}</span>`:''} ${I.ext}</a>`;
+}
 function timeBlock(c){
   const mn=C.monthName(new Date());
-  if(!S.tid) return `<div class="blk"><h3>Tid i ${mn}</h3><div class="empty">Fortnox är inte anslutet än. <a class="lnk" href="#settings">Inställningar › Fortnox</a></div></div>`;
+  if(!S.tid) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">Fortnox är inte anslutet än. <a class="lnk" href="#settings">Inställningar › Fortnox</a></div></div>`;
   const f=fxNums(c);
-  if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}</h3><div class="empty">Koppla kunden till ett Fortnox-kundnummer i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
+  if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">Koppla kunden till ett Fortnox-kundnummer i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
   const t=tm(c), max=Math.max(1,...t.users.map(u=>u.hours)), upd=new Date(S.tid.updated);
   const big=t.budget?(t.left<0?`<b class="over">${fH(-t.left)}</b><span>över budget på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av ${fH(t.budget)}</span>`):`<b>${fH(t.hours)}</b><span>rapporterat i ${mn}</span>`;
   const sub=[t.budget?`${fH(t.hours)} rapporterat`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.budget?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
-  return `<div class="blk"><h3>Tid i ${mn}</h3><div class="tbig">${big}</div>
+  return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="tbig">${big}</div>
     ${t.budget?`<div class="tbar big"><i class="${t.status}" style="--w:${pct(t.hours,t.budget)}"></i><u style="--p:${pct(t.pace,t.budget)}" title="Förväntat hittills: ${fH(t.pace)}"></u></div>`:''}
     ${sub?`<p class="tsub">${sub}</p>`:''}
     ${t.users.map(u=>`<div class="tp">${av(u.name)}<span class="nm">${esc(u.name)}</span><span class="tbar"><i style="--w:${pct(u.hours,max)};background:var(--ink3)"></i></span><span class="h">${fH(u.hours)}</span></div>`).join('')||'<div class="empty">Ingen tid rapporterad än den här månaden.</div>'}
@@ -2200,7 +2209,8 @@ function vSettings(){
     <datalist id="fxlist">${(S.tid?.customers||[]).map(x=>`<option value="${esc(x.number)}">${esc(x.number)} – ${esc(x.name)}</option>`).join('')}</datalist>
     <section><h2>Fortnox</h2><p class="lead">Rapporterad tid hämtas från Fortnox varje timme på vardagar och precis före måndagsuppdateringen. Klientdesk visar tid kvar av månadens timmar per kund och hur mycket var och en har lagt, och samma siffror står i veckouppdateringen.</p>
       ${fxStatus()}
-      <div class="frm" style="margin-top:12px"><div><label class="lbl" for="s-fxid">Fortnox Client-ID</label><input class="in" id="s-fxid" data-g="fortnoxClientId" value="${esc(S.cfg.fortnoxClientId||CD.fortnoxClientId||'')}" placeholder="från Fortnox utvecklarportal" autocomplete="off"><span class="hint">Inte hemligt. Client-Secret läggs bara i GitHub.</span></div></div>
+      <div class="frm" style="margin-top:12px"><div><label class="lbl" for="s-fxid">Fortnox Client-ID</label><input class="in" id="s-fxid" data-g="fortnoxClientId" value="${esc(S.cfg.fortnoxClientId||CD.fortnoxClientId||'')}" placeholder="från Fortnox utvecklarportal" autocomplete="off"><span class="hint">Inte hemligt. Client-Secret läggs bara i GitHub.</span></div>
+        <div><label class="lbl" for="s-fxurl">Länk till tidrapporteringen i Fortnox</label><input class="in" id="s-fxurl" data-g="fortnoxTimeUrl" value="${esc(S.cfg.fortnoxTimeUrl||CD.fortnoxTimeUrl||'')}" placeholder="https://apps.fortnox.se/" autocomplete="off"><span class="hint">Knappen ”Rapportera tid” på varje kund öppnar den här sidan. Öppna tidrapporteringen i Fortnox och kopiera adressen. Tomt fält: Fortnox startsida. Bara adresser hos Fortnox fungerar.</span></div></div>
     </section>
     <section><h2>Publicitet</h2><p class="lead">Varje timme 06–22 läser ett GitHub-jobb kundernas Retriever-flöden. Nya artiklar hamnar i kundens medietracker (SharePoint-listan ”Publicitet – Kund”), och kundens Teams-kanal får en notis. Be Retriever om en RSS-adress per sökprofil och lägg in den under kunden ovan. Kampanjen du anger på flödet sätts på artiklarna och kan ändras per artikel.</p>
       <div class="auto"><i class="${S.mstate?.updated?'':'off'}"></i><span><b>${S.mstate?.updated?'Hämtas automatiskt':'Har inte körts än'}</b></span>${S.mstate?.updated?`<span>Senast ${esc(fD(new Date(S.mstate.updated)))} ${fT(new Date(S.mstate.updated))}</span>`:''}<span>${vis().reduce((n,c)=>n+c.feeds.filter(f=>f.url).length,0)} flöden</span>${ghUrl()&&S.mode==='live'?`<a class="lnk sp" href="${esc(ghUrl('/actions/workflows/media.yml'))}" target="_blank" rel="noopener">Körningar i GitHub ${I.ext}</a>`:''}</div>
@@ -2747,6 +2757,7 @@ document.addEventListener('change',e=>{
     saveSoon();return}
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
   if(t.dataset.su){S.su[t.dataset.su]=t.value.trim();return}
+  if(t.dataset.g==='fortnoxTimeUrl'&&t.value.trim()&&!okFxUrl(t.value)){toast('Länken måste gå till Fortnox (…fortnox.se) och börja med https://.',true);t.value=S.cfg.fortnoxTimeUrl||'';return}
   if(t.dataset.g){S.cfg[t.dataset.g]=t.value.trim();saveSoon();return}
 });
 document.addEventListener('input',e=>{
