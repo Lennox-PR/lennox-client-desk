@@ -191,7 +191,10 @@ Tiden står också i veckouppdateringen i kundens Teams-kanal, så alla i kanale
 Retriever har inget öppet API för bevakningen, men levererar ett **RSS-flöde per sökprofil**. Det är det Klientdesk läser.
 
 1. **Be er kontakt på Retriever** om en RSS-adress (”RSS-flöde från Monitor”) för varje sökprofil ni har per kund.
-2. **Klistra in adresserna** i Klientdesk under **Inställningar → Kunder → Retriever-flöden**. Ange gärna en **kampanj/aktivitet** per flöde, till exempel en sökprofil per kampanj. Den sätts på artiklarna och kan ändras per artikel.
+2. **Klistra in adresserna** i Klientdesk under **Inställningar → Kunder → Publicitet och nyhetshak**. Ange gärna en **kampanj/aktivitet** per flöde, till exempel en sökprofil per kampanj. Den sätts på artiklarna och kan ändras per artikel. Välj också vad flödet innehåller:
+   - **Om kunden** (standard): alla artiklar hamnar i medietrackern.
+   - **Omvärld**: inget hamnar i medietrackern, allt går till nyhetsbevakningen (se *Nyhetshak* nedan).
+   - **Kund och omvärld**: artiklar som nämner kunden hamnar i medietrackern, resten går till nyhetsbevakningen. Då räcker en bred sökprofil per kund. Vad som räknas som att kunden nämns står i **Ord som betyder att kunden nämns** (kundens namn och varianter, projektnamn, talespersoner). Tomt betyder kundens namn. Klientdesk letar efter orden i rubriken, utdraget och skribentfältet.
 3. **Fyll i räckvidd** under **Inställningar → Publicitet → Räckvidd per medium**. Räckvidden anges per medium och typ, eftersom till exempel Aftonbladet webb och Aftonbladet print har olika räckvidd. Det räcker en gång per rad, så används siffran för alla artiklar av den typen från mediet. En räckvidd som sparades innan typen fanns med gäller hela mediet och visas grå. Skriver du in en egen siffra för en typ ändras de artiklar av den typen som hade fått den gemensamma siffran, men inte artiklar där någon skrivit in en annan siffra för hand.
 4. **Notiser** går till kundens Teams-kanal via samma webhook som veckouppdateringen. De kan stängas av per kund.
 
@@ -210,6 +213,19 @@ Så fungerar det:
 - En artikel som finns i flera sökprofiler sparas en gång.
 - Retrievers dokumenterade flöde innehåller inte räckvidd, annonsvärde eller PDF. Fråga gärna Retriever om de kan lägga till räckvidd och annonsvärde i flödet eller har ett API för ert konto. Jobbet läser redan in räckvidd och annonsvärde om de finns i flödet.
 - Artiklar som inte kommer från Retriever lägger du till med **Lägg till artikel**.
+
+### Nyhetshak
+
+På vardagar kl. 7 och 12 letar Claude nyheter som kunden eller Lennox kan haka på samma dag eller samma vecka: kommentera, ta fram en siffra, erbjuda en talesperson eller skriva en replik. Claude utgår från **underlaget om kunden** och går igenom
+- nya artiklar från kundens Retriever-flöden av typen **Omvärld** eller **Kund och omvärld** (artiklar om kunden själv finns redan i medietrackern), och
+- nyheter från det senaste dygnet på webben (kan stängas av per kund). Kunder utan Retriever får nyhetshak bara från webben.
+
+Claude väljer bara ut det som är värt att agera på, högst fem åt gången, med en mening om varför och en vinkel. Nyhetshaken visas överst på kundens **Översikt** med **Gör uppgift** (skapar en uppgift med vinkeln och länken) och **Inte relevant**. Det ni gör en uppgift av och det ni markerar som inte relevant får Claude med sig nästa gång, så att urvalet blir bättre. Nyhetshaken postas också i kundens Teams-kanal via samma webhook som veckouppdateringen. Allt kan ställas in per kund under Inställningar → Kunder → Publicitet och nyhetshak.
+
+- Jobbet heter **Nyhetshak** (`.github/workflows/nyhetshak.yml`, `automation/nyhetshak.mjs`) och använder samma inloggning för Claude som kalendern. Testa med Actions → Nyhetshak → Run workflow.
+- Claude får bara underlaget och artiklarnas rubrik och utdrag, aldrig kundens dokument eller filverktyg. Webbsökningen görs i en tom mapp. En nyhet från webben måste ha en https-länk för att komma med.
+- Omvärldsartiklarna sparas i tre dagar i `_klientdesk/omvarld.json`, nyhetshaken i två veckor i `_klientdesk/nyhetshak.json`.
+- Varje körning kostar en Claude-körning per kund, och en webbsökning per kund om den är påslagen.
 
 ## Inloggning, användare och projekt
 
@@ -413,6 +429,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `automation/monday.mjs` | Måndagsjobbet |
 | `automation/fortnox.mjs` | Hämtar tid från Fortnox |
 | `automation/internt.mjs` | Sparar delade interna möten till Lennox internt |
+| `automation/nyhetshak.mjs` | Nyhetshak två gånger om dagen, från Retriever och webben |
 | `automation/csp.mjs` | Lägger in sidans säkerhetspolicy vid publiceringen |
 | `automation/media.mjs` | Hämtar publicitet från Retriever och skickar notiser |
 | `automation/kalender.mjs` | Läser kalenderflöden och startar Claude för kundkalendrarna |
@@ -420,6 +437,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `.github/workflows/monday.yml` | Schemat för måndagsjobbet |
 | `.github/workflows/fortnox.yml` | Schemat för Fortnox-tid |
 | `.github/workflows/internt.yml` | Schemat för delade interna möten |
+| `.github/workflows/nyhetshak.yml` | Schemat för nyhetshak (vardagar kl. 7 och 12) |
 | `.github/workflows/media.yml` | Schemat för publicitet från Retriever |
 | `.github/workflows/kalender.yml` | Schemat för kundkalendrarna (varje morgon, Claude på måndagar) |
 | `.github/workflows/pages.yml` | Publicering till GitHub Pages |

@@ -62,6 +62,9 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
 
   const state = (await sp.readJson('media-state.json').catch(() => null)) || { version: 1, feeds: {} };
   state.feeds ||= {};
+  // Artiklar om kundens omvärld (inte om kunden själv) sparas några dagar för nyhetshaksjobbet (nyhetshak.mjs).
+  let omv = null, omvDirty = false, toOmv = 0;
+  const OMV_DAYS = 3, nowIso = new Date().toISOString(), omvFrom = new Date(Date.now() - OMV_DAYS * 864e5).toISOString().slice(0, 10);
 
   let lists = null;
   async function ensureList(c) {
@@ -74,8 +77,9 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   let added = 0, notified = 0, errors = 0, idx = 0;
   for (const c of clients) {
     idx++;
-    const fresh = [];
+    const fresh = [], words = C.clientWords(c), omvNew = [];
     for (const f of c.feeds) {
+      const type = C.feedType(f);
       const st = state.feeds[hash(f.url)] ||= { seen: [], first: true };
       let arts;
       try {
@@ -88,11 +92,23 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       st.first = false; st.checked = new Date().toISOString();
       for (const a of arts) {
         if (seen.has(a.extId)) continue;
+        if (type === 'omvarld' || (type === 'mix' && !C.mentions(words, a.title, a.teaser, a.byline))) {
+          st.seen.push(a.extId); seen.add(a.extId);
+          if (!a.date || a.date >= omvFrom) omvNew.push({ extId: a.extId, title: a.title, url: a.url, outlet: a.outlet, date: a.date, type: a.type, teaser: String(a.teaser || '').slice(0, 400), feed: f.campaign || '', at: nowIso });
+          continue;
+        }
         a.campaign = f.campaign || '';
         a.origin = 'Retriever';
         if (a.reach === '' && a.outlet && C.reachLookup(cfg.reach, a.outlet, a.type)) a.reach = C.reachLookup(cfg.reach, a.outlet, a.type);
         fresh.push({ a, st, quiet: first });
       }
+    }
+    if (omvNew.length) {
+      omv ||= (await sp.readJson('omvarld.json').catch(() => null)) || { version: 1, clients: {} };
+      omv.clients ||= {};
+      const cur = omv.clients[c.name] ||= { items: [] }, have = new Set(cur.items.map(x => x.extId));
+      for (const x of omvNew) if (!have.has(x.extId)) { cur.items.push(x); have.add(x.extId); toOmv++; }
+      omvDirty = true;
     }
     // Samma artikel kan komma i flera sökprofiler – spara den en gång.
     const uniq = [], ids = new Set();
@@ -121,10 +137,15 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       } catch (e) { errors++; log(`Kund ${idx}: notisen kunde inte skickas (${e.message}).`); }
     }
   }
+  if (omvDirty) {
+    const cut = new Date(Date.now() - OMV_DAYS * 864e5).toISOString();
+    for (const x of Object.values(omv.clients)) x.items = x.items.filter(i => i.at >= cut).slice(-150);
+    omv.updated = nowIso; await sp.writeJson('omvarld.json', omv);
+  }
   for (const st of Object.values(state.feeds)) st.seen = st.seen.slice(-3000);
   state.updated = new Date().toISOString();
   await sp.writeJson('media-state.json', state);
-  log(`${added} ${added === 1 ? 'artikel tillagd' : 'artiklar tillagda'}, ${notified} i notiser, ${errors} fel.`);
+  log(`${added} ${added === 1 ? 'artikel tillagd' : 'artiklar tillagda'}, ${notified} i notiser, ${toOmv} till nyhetsbevakningen, ${errors} fel.`);
   return { added, notified, errors };
 }
 

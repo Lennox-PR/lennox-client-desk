@@ -22,7 +22,7 @@ const OFFICE = /\.(docx?|pptx?|xlsx?|odt|odp|ods|rtf)$/i, PDF = /\.pdf$/i, TXT =
 const FEED_DAYS = 183; // hur långt fram kalenderflöden läses
 /* Verktyg som aldrig får användas: inga skrivande eller körande verktyg, och webb och filer aldrig i samma körning. */
 const ALWAYS_OFF = ['Bash', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Task', 'TodoWrite'];
-const NO_WEB = ['WebSearch', 'WebFetch', ...ALWAYS_OFF], NO_FILES = ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', ...ALWAYS_OFF];
+export const NO_WEB = ['WebSearch', 'WebFetch', ...ALWAYS_OFF], NO_FILES = ['Read', 'Glob', 'Grep', 'LS', 'NotebookRead', ...ALWAYS_OFF];
 const safeName = s => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120);
 
 /* Kör Claude Code utan dialog. Bara de verktyg som behövs, och bara inloggningen i miljön (inga andra secrets). */
@@ -31,7 +31,8 @@ export function runClaude({ prompt, cwd, env, tools, disallowed = [], turns = 40
     const childEnv = { PATH: env.PATH || process.env.PATH, HOME: env.HOME || process.env.HOME, TZ: env.TZ || 'Europe/Stockholm' };
     if (env.CLAUDE_CODE_OAUTH_TOKEN) childEnv.CLAUDE_CODE_OAUTH_TOKEN = env.CLAUDE_CODE_OAUTH_TOKEN;
     else if (env.ANTHROPIC_API_KEY) childEnv.ANTHROPIC_API_KEY = env.ANTHROPIC_API_KEY;
-    const args = ['-p', prompt, '--output-format', 'json', '--allowedTools', tools.join(','), '--max-turns', String(turns)];
+    const args = ['-p', prompt, '--output-format', 'json', '--max-turns', String(turns)];
+    if (tools.length) args.push('--allowedTools', tools.join(','));
     if (disallowed.length) args.push('--disallowedTools', disallowed.join(','));
     if (env.CLAUDE_MODEL) args.push('--model', env.CLAUDE_MODEL);
     const p = spawn(env.CLAUDE_BIN || 'claude', args, { cwd, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
