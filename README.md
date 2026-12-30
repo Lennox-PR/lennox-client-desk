@@ -286,19 +286,29 @@ Lennox internt har ingen kundmapp, budget, publicitet, kalender eller månadsrap
 
 ## Månadsrapporter
 
-Under **Månadsrapporter** i menyn ser du alla kunder för en månad, och varje kund har fliken **Månadsrapport**. Förra månaden visas först.
+Under **Månadsrapporter** i menyn ser du kunderna för en månad, och varje kund har fliken **Månadsrapport**. Förra månaden visas först. Dina egna kunder (där du är projektledare eller med i projektgruppen) står överst. Administratörer har de övriga under **Övriga kunder**, som är hopfälld tills man öppnar den, och **Skapa alla** gäller de kunder som syns.
 
 1. **Skapa rapport** (eller **Skapa alla** för månaden). Rapporten fylls i med:
    - **Sammanfattning**: en mening om månaden. Skriv gärna till några rader själv.
-   - **Tid**: rapporterade timmar från Fortnox, per person, och hur det står mot månadens timmar.
+   - **Tid**: rapporterade timmar från Fortnox och hur det står mot kundens avtal. I interna rapporter även tid per person.
    - **Genomförda uppgifter**: uppgifter som markerades som klara under månaden.
    - **Möten**: kundens möten i kalendern under månaden.
    - **Publicitet**: antal artiklar, räckvidd och annonsvärde, per kampanj och per artikel med medium och journalist.
    - **Nästa steg**: öppna uppgifter och möten som är inplanerade de närmaste 30 dagarna.
 2. **Redigera** genom att klicka i texten. Rubriker, tabeller och listor går att ändra, och verktygsraden har fet, kursiv, mellanrubrik och listor. Avsnitt kan döljas, och du kan lägga till egna avsnitt. Allt sparas automatiskt i SharePoint, så kollegor ser samma rapport.
 3. **Uppdatera siffror** hämtar om allt till de avsnitt du inte har ändrat. **Hämta om** på ett avsnitt bygger om just det avsnittet.
-4. **Word** laddar ner en .docx och **PDF** öppnar utskrift där du väljer *Spara som PDF*.
+4. **Word** laddar ner en .docx och **PDF** öppnar utskrift där du väljer *Spara som PDF*. Med en egen Word-mall fylls mallen i, och PDF:en görs av SharePoint.
 5. **Markera som klar** låser rapporten och sparar den som Word i kundens mapp (`Rapporter/ÅÅÅÅ-MM Månadsrapport - Kund.docx`). **Ändra igen** låser upp den.
+
+**Internt bruk eller till kunden.** Under Inställningar → Kunder → **Månadsrapport** väljer du vem rapporten är för. *Till kunden* (standard) tar inte med tid per person och markerar inte försenade uppgifter. *Internt bruk* tar med båda och märks *Intern månadsrapport*, också i sidfoten i Word. Valet gäller nya rapporter.
+
+**Egna Word-mallar.** Klientdesk har en egen layout, men ni kan ladda upp en Word-mall som fylls i automatiskt:
+- **Lennox standardmall** laddas upp under Inställningar → Dagordningar och rapporter och gäller alla kunder som inte har en egen.
+- **Egen mall för kunden** väljs under kundens Månadsrapport.
+- Börja med **Ladda ner exempelmall**: en Word-fil med alla delar på plats. Ändra typsnitt, färger, logotyp och ordning i Word och ladda upp den. **Testa mallen med den här månaden** fyller i den direkt.
+- Fälten skrivs inom klammerparenteser, till exempel `{kund}`, `{månad}`, `{sammanfattning}` och `{nästa_steg}`. Listor upprepas per rad med `{#uppgifter}`…`{/uppgifter}`, gärna i en tabellrad. `{#intern}`…`{/intern}` kommer bara med i interna rapporter och `{^intern}`…`{/intern}` bara i rapporter till kund. Alla fält står under *Fält du kan använda i en egen mall* i inställningarna.
+- Texten i avsnitten kommer från rapporten i Klientdesk, så det du skriver där hamnar i mallen. Mallen får ren text; formatering som fetstil kommer från mallen.
+- Mallarna sparas i `_klientdesk/mallar`. Har mallen fel, till exempel en klammerparentes som inte stängs, säger Klientdesk till när den laddas upp.
 
 Bra att veta:
 - Om två personer ändrar samma rapport samtidigt säger Klientdesk till, och du väljer om du vill se den andras version eller spara din.
@@ -448,6 +458,7 @@ Kolumnen läggs till automatiskt i befintliga listor första gången någon som 
 | `automation/fortnox.mjs` | Hämtar tid från Fortnox |
 | `automation/internt.mjs` | Sparar delade interna möten till Lennox internt |
 | `automation/nyhetshak.mjs` | Nyhetshak två gånger om dagen, från Retriever och webben |
+| `vendor/kd-template.js` | Fyller i egna Word-mallar (docxtemplater och PizZip, MIT-licens), byggd med esbuild |
 | `automation/csp.mjs` | Lägger in sidans säkerhetspolicy vid publiceringen |
 | `automation/media.mjs` | Hämtar publicitet från Retriever och skickar notiser |
 | `automation/kalender.mjs` | Läser kalenderflöden och startar Claude för kundkalendrarna |

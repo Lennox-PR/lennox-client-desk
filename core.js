@@ -583,7 +583,8 @@ Svara bara med underlaget.`;
   const reportDocName = (month, client) => `${month} Månadsrapport - ${cleanName(client)}`;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   /* Samlar månadens siffror. events/upcoming: kundens möten (start som Date). items/media: kundens uppgifter och artiklar. */
-  function reportData({ client, month, tid, numbers, budget, items, events, upcoming, media, now }) {
+  /* audience: 'kund' (skickas till kunden) eller 'intern' (tid per person och försenade uppgifter kommer med). */
+  function reportData({ client, month, tid, numbers, budget, items, events, upcoming, media, now, audience = 'kund' }) {
     now = now || new Date();
     const { start, end } = monthRange(month);
     const inM = s => { if (!s) return false; const d = pYmd(s); return d >= start && d < end; };
@@ -609,7 +610,7 @@ Svara bara med underlaget.`;
     const articles = (media || []).filter(a => inM(a.date)).sort((a, b) => a.date.localeCompare(b.date) || String(a.outlet).localeCompare(String(b.outlet), 'sv'));
     const ms = mediaSummary(articles);
     return {
-      client: client.name, month, label: monthLabel(month), time, done, open, meetings, next, articles, media: ms,
+      client: client.name, month, label: monthLabel(month), audience: audience === 'intern' ? 'intern' : 'kund', time, done, open, meetings, next, articles, media: ms,
       figures: { hours: time && time.has ? Math.round(time.hours * 100) / 100 : null, budget: time ? time.budget : 0, done: done.length, meetings: meetings.length, articles: ms.count, reach: ms.reach, adValue: ms.adValue },
     };
   }
@@ -636,7 +637,7 @@ Svara bara med underlaget.`;
       const agr = (t.agreements || []).map(a => `<p>${esc(a.name)}: ${a.type === 'retainer' ? `${esc(fH(Math.min(a.used, a.budget)))} av ${esc(fH(a.budget))} retainertimmar${a.extra ? `, ${esc(fH(a.extra))} extra att fakturera` : ''}` : a.left < 0 ? `${esc(fH(-a.left))} över ramen på ${esc(fH(a.budget))}` : `${esc(fH(a.used))} av ${esc(fH(a.budget))}`}.</p>`).join('');
       const proj = agr + (t.projects || []).map(p => `<p>${esc(p.name)}: ${esc(fH(p.used))} av ${esc(fH(p.budget))} ${p.from && p.to ? `(${esc(budgetPeriod(p))})` : ''}${p.left < 0 ? `, ${esc(fH(-p.left))} över budget` : `, ${esc(fH(p.left))} kvar`}.</p>`).join('');
       return `<p><strong>${esc(fH(t.hours))}</strong> rapporterat${sub ? ' · ' + esc(sub) : ''}.</p>` + proj +
-        tblHtml(['Person', 'Timmar'], [...t.users.map(u => [esc(u.name), esc(fH(u.hours))]), ['<strong>Totalt</strong>', `<strong>${esc(fH(t.hours))}</strong>`]], [1]);
+        (d.audience === 'intern' ? tblHtml(['Person', 'Timmar'], [...t.users.map(u => [esc(u.name), esc(fH(u.hours))]), ['<strong>Totalt</strong>', `<strong>${esc(fH(t.hours))}</strong>`]], [1]) : '');
     }
     if (id === 'tasks') {
       if (!d.done.length) return '<p>Inga uppgifter markerades som klara under månaden.</p>';
@@ -660,7 +661,7 @@ Svara bara med underlaget.`;
     if (id === 'next') {
       let h = '';
       const open = d.open.slice(0, 12);
-      if (open.length) h += `<p><strong>Pågående uppgifter</strong></p><ul>${open.map(i => `<li>${esc(i.title)}${i.activity ? ` (${esc(i.activity)})` : ''}${i.owner ? ` – ${esc(i.owner)}` : ''}${i.due ? `, ${i.late ? 'skulle varit klar' : 'senast'} ${esc(fDM(pYmd(i.due)))}` : ''}</li>`).join('')}</ul>`;
+      if (open.length) h += `<p><strong>Pågående uppgifter</strong></p><ul>${open.map(i => `<li>${esc(i.title)}${i.activity ? ` (${esc(i.activity)})` : ''}${i.owner ? ` – ${esc(i.owner)}` : ''}${i.due ? `, ${i.late && d.audience === 'intern' ? '<strong>försenad</strong>, skulle varit klar' : 'senast'} ${esc(fDM(pYmd(i.due)))}` : ''}</li>`).join('')}</ul>`;
       const nx = d.next.slice(0, 10);
       if (nx.length) h += `<p><strong>Inplanerade möten</strong></p><ul>${nx.map(e => `<li>${esc(fD(e.start))} – ${esc(e.subject)}</li>`).join('')}</ul>`;
       return h || '<p></p>';
@@ -669,6 +670,39 @@ Svara bara med underlaget.`;
   }
   function reportSections(d) {
     return REPORT_SECTIONS.map(([id, title]) => ({ id, title, html: reportSection(id, d), auto: true, edited: false, hidden: id === 'time' && !d.time }));
+  }
+  /* Data till en egen Word-mall (docxtemplater). Fälten beskrivs i TEMPLATE_FIELDS, i exempelmallen och i README.
+     text(html) gör om ett avsnitt till ren text med radbrytningar. */
+  const TEMPLATE_FIELDS = [
+    ['Text', [['kund', 'Kundens namn'], ['månad', 'Månaden, t.ex. december 2026'], ['titel', 'Rapportens rubrik'], ['rapporttyp', 'Intern rapport eller Rapport till kund'], ['skapad_av', 'Vem som skapade rapporten'],
+      ['sammanfattning', 'Avsnittet Sammanfattning'], ['tid_text', 'Avsnittet Tid'], ['uppgifter_text', 'Avsnittet Genomförda uppgifter'], ['möten_text', 'Avsnittet Möten'], ['publicitet_text', 'Avsnittet Publicitet'], ['nästa_steg', 'Avsnittet Nästa steg']]],
+    ['Siffror', [['timmar', 'Rapporterad tid i månaden'], ['budget', 'Månadens timmar eller retainer'], ['kvar', 'Tid kvar av månadens timmar'], ['över', 'Tid över månadens timmar'], ['extra_timmar', 'Extra timmar att fakturera (retainer)'],
+      ['antal_uppgifter', 'Genomförda uppgifter'], ['antal_möten', 'Möten'], ['antal_artiklar', 'Artiklar'], ['räckvidd_totalt', 'Sammanlagd räckvidd'], ['annonsvärde_totalt', 'Sammanlagt annonsvärde']]],
+    ['Listor (upprepas per rad)', [['#avsnitt', 'Alla avsnitt som inte är dolda: {rubrik} {text}'], ['#uppgifter', 'Genomförda uppgifter: {titel} {ansvarig} {aktivitet} {klar}'], ['#pågående', 'Pågående uppgifter: {titel} {ansvarig} {senast}'],
+      ['#möten', 'Månadens möten: {datum} {ämne}'], ['#kommande_möten', 'Inplanerade möten: {datum} {ämne}'], ['#artiklar', 'Artiklar: {datum} {medium} {typ} {rubrik} {skribent} {räckvidd} {annonsvärde} {länk}'],
+      ['#projekt', 'Avtal och projektbudgetar utöver det första: {namn} {använt} {budget} {kvar} {period}'], ['#personer', 'Tid per person, bara i interna rapporter: {namn} {timmar}']]],
+    ['Villkor', [['#intern', 'Text som bara kommer med i interna rapporter, avslutas med {/intern}'], ['^intern', 'Text som bara kommer med i rapporter till kund, avslutas med {/intern}']]],
+  ];
+  function reportTemplateData({ report, data, text = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }) {
+    const r = report || {}, d = data || {}, t = d.time, intern = (r.audience || d.audience) === 'intern';
+    const sec = id => { const x = (r.sections || []).find(s => s.id === id); return x && !x.hidden ? text(x.html) : ''; };
+    const dt = v => (v ? fD(v instanceof Date ? v : new Date(v)) : '');
+    return {
+      kund: r.client || d.client || '', månad: d.label || (r.month ? monthLabel(r.month) : ''), titel: r.title || '', intern, rapporttyp: intern ? 'Intern rapport' : 'Rapport till kund', skapad_av: r.createdBy || '',
+      sammanfattning: sec('summary'), tid_text: sec('time'), uppgifter_text: sec('tasks'), möten_text: sec('meetings'), publicitet_text: sec('media'), nästa_steg: sec('next'),
+      avsnitt: (r.sections || []).filter(s => !s.hidden).map(s => ({ rubrik: s.title, text: text(s.html) })),
+      timmar: t && t.has ? fH(t.hours) : '', budget: t && t.budget ? fH(t.budget) : '', kvar: t && t.budget && t.left >= 0 ? fH(t.left) : '', över: t && t.budget && t.left < 0 ? fH(-t.left) : '', extra_timmar: t && t.extra ? fH(t.extra) : '',
+      personer: intern && t ? t.users.map(u => ({ namn: u.name, timmar: fH(u.hours) })) : [],
+      projekt: t ? [...(t.agreements || []).map(a => ({ namn: a.name, använt: fH(a.used), budget: fH(a.budget), kvar: fH(Math.max(0, a.left)), period: 'per månad' })),
+        ...(t.projects || []).map(p => ({ namn: p.name, använt: fH(p.used), budget: fH(p.budget), kvar: fH(Math.max(0, p.left)), period: budgetPeriod(p) }))] : [],
+      uppgifter: (d.done || []).map(i => ({ titel: i.title, ansvarig: i.owner || '', aktivitet: i.activity || '', klar: i.date ? fDM(pYmd(i.date)) : '' })),
+      pågående: (d.open || []).slice(0, 20).map(i => ({ titel: i.title, ansvarig: i.owner || '', senast: i.due ? fDM(pYmd(i.due)) : '' })),
+      möten: (d.meetings || []).map(e => ({ datum: dt(e.start), ämne: e.subject || '' })),
+      kommande_möten: (d.next || []).map(e => ({ datum: dt(e.start), ämne: e.subject || '' })),
+      artiklar: (d.articles || []).map(a => ({ datum: a.date ? fDM(pYmd(a.date)) : '', medium: a.outlet || '', typ: a.type || '', rubrik: a.title || '', skribent: a.byline || '', räckvidd: a.reach ? fReach(a.reach) : '', annonsvärde: a.adValue ? fKr(a.adValue) : '', länk: /^https?:\/\//i.test(a.url || '') ? a.url : '' })),
+      antal_uppgifter: String((d.done || []).length), antal_möten: String((d.meetings || []).length), antal_artiklar: String((d.media && d.media.count) || 0),
+      räckvidd_totalt: d.media && d.media.reach ? fReach(d.media.reach) : '', annonsvärde_totalt: d.media && d.media.adValue ? fKr(d.media.adValue) : '',
+    };
   }
   /* Nyckeltal överst i rapporten; ett tal visas bara om avsnittet det hör till visas. */
   function reportFigures(f, sections) {
@@ -914,7 +948,7 @@ Svara bara med underlaget.`;
     monthKey, monthName, fH, workdayShare, fortnoxNumbers, timeSummary, timeLine, upcomingExternal, BUDGET_TYPES, budgetsOf, budgetSummary, monthsBetween, budgetPeriod, fMk,
     MEDIA_TYPES, MEDIA_COLUMNS, MEDIA_SELECT, mediaListName, mediaType, mediaFields, fromMediaFields, fNum, fReach, fKr, mediaSummary, mediaCard, cleanByline, clientOfAny, reachLookup, reachOwn, reachSet, ownerNames, ownerEmails, ownerText, andList, setOwners,
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
-    REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures,
+    REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures, TEMPLATE_FIELDS, reportTemplateData,
     FEED_TYPES, feedType, clientWords, mentions, newsPrompt, parseNewsJson, newsCard, NEWS_FREQ, newsFreqOf, newsSlot, newsWebPerWeek, newsWhen, newsWebOf,
     fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
     INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,

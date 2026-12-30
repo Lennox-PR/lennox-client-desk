@@ -374,6 +374,9 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 :root[data-theme=dark] .ty.Print{background:#3a3226;color:#e3c48e}:root[data-theme=dark] .ty.Radio,:root[data-theme=dark] .ty.TV,:root[data-theme=dark] .ty.Podd{background:#1f3530;color:#8fd6c4}
 .feed{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(165px,1fr) auto;gap:8px;margin-bottom:8px}
 .chks{display:grid;gap:6px;justify-items:start}
+.tbl tr.grp td{font-size:12.5px;color:var(--ink3);font-weight:500;padding-top:14px;background:none}.tbl tr.grp.tog{cursor:pointer}.tbl tr.grp.tog:hover td{color:var(--ink2)}.tbl tr.grp svg{width:12px;height:12px;vertical-align:-1px}
+.tpls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px}.tpls svg{width:16px;height:16px;color:var(--ink2)}
+.tplf{margin:2px 0 4px;padding-left:16px;font-size:12.5px;color:var(--ink2)}.tplf code{font-size:12px;background:var(--side);padding:0 4px;border-radius:4px;color:var(--ink)}
 .och.dis{opacity:.45;cursor:not-allowed}
 .bud{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--bg)}.budh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.budh select{max-width:240px;height:34px}
 .bmon{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px 8px;margin:8px 0 4px}.bmon label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:2px}.bmon .in{height:32px}
@@ -650,7 +653,7 @@ let api, D, msalApp=null, account=null;
 /* ============================================================
    MICROSOFT 365 (Graph)
    ============================================================ */
-const loadScript = src=>new Promise((res,rej)=>{if((src.includes('msal')&&window.msal)||(src.includes('docx')&&window.docx))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Kunde inte ladda '+src));document.head.append(s)});
+const loadScript = src=>new Promise((res,rej)=>{if((src.includes('msal')&&window.msal)||(src.includes('docx')&&window.docx)||(src.includes('kd-template')&&window.KDTemplate))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Kunde inte ladda '+src));document.head.append(s)});
 const framed = (()=>{try{return window.self!==window.top}catch{return true}})();
 /* Exempeldata finns bara i förhandsvisningen i Claude och när sidan körs lokalt, aldrig på den publicerade sidan. */
 /* Vems kalender måndagsjobbet läser, när det postar och Fortnox-appens Client-ID ställs in under Inställningar
@@ -855,6 +858,26 @@ const live = {
     else{S.repDir||=await this.ensureFolder(S.site.rootId,CFG_DIR+'/rapporter');path=`/drives/${S.site.driveId}/items/${S.repDir}:/${encodeURIComponent(r._file)}:/content?@microsoft.graph.conflictBehavior=fail`}
     const x=await g(path,{method:'PUT',body:blob,headers});
     return {id:x.id,etag:x.eTag};
+  },
+  /* Egna Word-mallar för månadsrapporter sparas i _klientdesk/mallar. */
+  async uploadTemplate(key,file){
+    const fid=await this.ensureFolder(S.site.rootId,CFG_DIR+'/mallar');
+    const x=await g(`/drives/${S.site.driveId}/items/${fid}:/${encodeURIComponent(key+'.docx')}:/content?@microsoft.graph.conflictBehavior=replace`,{method:'PUT',body:file,headers:{'Content-Type':DOCX}});
+    return {id:x.id,name:file.name,webUrl:x.webUrl||''};
+  },
+  async templateBytes(tpl){
+    const it=await g(`/drives/${S.site.driveId}/items/${encodeURIComponent(tpl.id)}`,{ok404:true});
+    if(!it) throw new Error('Mallen finns inte längre i SharePoint. Ladda upp den igen.');
+    try{return await (await fetch(it['@microsoft.graph.downloadUrl'])).arrayBuffer()}
+    catch{const t=await token();return (await fetch(`${G}/drives/${S.site.driveId}/items/${it.id}/content`,{headers:{Authorization:'Bearer '+t}})).arrayBuffer()}
+  },
+  /* PDF av en ifylld Word-mall: SharePoint gör om filen, som läggs tillfälligt i _klientdesk/tmp och tas bort efteråt. */
+  async docxToPdf(name,blob){
+    const fid=await this.ensureFolder(S.site.rootId,CFG_DIR+'/tmp'), tmp=`${Date.now().toString(36)}-${name}`;
+    const x=await g(`/drives/${S.site.driveId}/items/${fid}:/${encodeURIComponent(tmp)}:/content?@microsoft.graph.conflictBehavior=replace`,{method:'PUT',body:blob,headers:{'Content-Type':DOCX}});
+    const t=await token();
+    try{const r=await fetch(`${G}/drives/${S.site.driveId}/items/${x.id}/content?format=pdf`,{headers:{Authorization:'Bearer '+t}});if(!r.ok)throw new Error('SharePoint kunde inte göra om filen till PDF ('+r.status+')');return await r.blob()}
+    finally{fetch(`${G}/drives/${S.site.driveId}/items/${x.id}`,{method:'DELETE',headers:{Authorization:'Bearer '+t}}).catch(()=>{})}
   },
   async saveReportDoc(c,name,blob){
     const fid=await this.ensureFolder(c.id,reportFolder(c));
@@ -1104,6 +1127,9 @@ const demo = {
   async saveReport(r){await sleep(120);const cur=D.reports[r._file];if(cur&&r._etag&&!r._force&&cur._etag!==r._etag)throw Object.assign(new Error('Rapporten har ändrats (412)'),{status:412});
     const body={};for(const [k,v] of Object.entries(r))if(!k.startsWith('_'))body[k]=v;const et='"d'+Date.now()+'"';D.reports[r._file]={...JSON.parse(JSON.stringify(body)),_file:r._file,_id:r._file,_etag:et};return {id:r._file,etag:et}},
   async saveReportDoc(){await sleep(300);return 'demo'},
+  async uploadTemplate(key,file){await sleep(200);const id='demo-'+key;(S.demoTpl||={})[id]=await file.arrayBuffer();return {id,name:file.name,webUrl:''}},
+  async templateBytes(tpl){const b=S.demoTpl?.[tpl.id];if(!b)throw new Error('I exempeldatan finns mallen bara kvar tills sidan laddas om. Ladda upp den igen.');return b.slice(0)},
+  async docxToPdf(){throw new Error('PDF av en egen mall fungerar när Microsoft 365 är anslutet. Ladda ner Word-filen i stället.')},
   async teams(){return D.teams},
   async post(){await sleep(500);return null},
   async comments(c){await sleep(150);return c.teamId?(D.comments[c.name]||{post:null,replies:[]}):null},
@@ -1211,7 +1237,7 @@ function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
   S.clients=folders.map((f,ix)=>{const c=S.cfg.clients[f.name]||{};let s=slug(f.name);if(seen[s])s+='-'+(++seen[s]);else seen[s]=1;
-    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,budgets:Array.isArray(c.budgets)?c.budgets:undefined,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
+    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,budgets:Array.isArray(c.budgets)?c.budgets:undefined,reportFor:c.reportFor==='intern'?'intern':'kund',reportTpl:c.reportTpl==='own'?'own':'std',reportTemplate:c.reportTemplate&&c.reportTemplate.id?c.reportTemplate:null,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
 const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
@@ -1908,11 +1934,11 @@ async function reportInput(c,month){
   const {start,end}=C.monthRange(month);
   await S.mediaP;
   const [ev,up]=await Promise.all([monthEvents(start,end),monthEvents(today(),addD(today(),31))]);
-  return C.reportData({client:c,month,tid:S.tid,numbers:fxNums(c).numbers,budget:c.budget,items:S.items.filter(i=>i.client===c.name),events:ev.filter(e=>clientOf(e)===c),upcoming:up.filter(e=>clientOf(e)===c),media:S.media.filter(a=>a.client===c.name),now:new Date()});
+  return C.reportData({client:c,month,tid:S.tid,numbers:fxNums(c).numbers,budget:c.budget,items:S.items.filter(i=>i.client===c.name),events:ev.filter(e=>clientOf(e)===c),upcoming:up.filter(e=>clientOf(e)===c),media:S.media.filter(a=>a.client===c.name),now:new Date(),audience:c.reportFor});
 }
 async function buildReport(c,month){
   const d=await reportInput(c,month), at=new Date().toISOString();
-  return {version:1,client:c.name,month,status:'utkast',title:`Månadsrapport ${d.label}`,sections:C.reportSections(d),figures:d.figures,created:at,createdBy:S.me.name,updated:at,updatedBy:S.me.name,docUrl:'',_file:rKey(c,month)};
+  return {version:1,client:c.name,month,status:'utkast',audience:c.reportFor,title:`Månadsrapport ${d.label}`,sections:C.reportSections(d),figures:d.figures,created:at,createdBy:S.me.name,updated:at,updatedBy:S.me.name,docUrl:'',_file:rKey(c,month)};
 }
 async function createReport(c,month){
   const r=await buildReport(c,month); S.reports[r._file]=r;
@@ -1983,9 +2009,10 @@ function reportEditor(c,r,nav){
       <button class="btn" data-a="rword">${I.doc} Word</button><button class="btn" data-a="rpdf">${I.file} PDF</button>
       ${ro?'<button class="btn" data-a="rreopen">Ändra igen</button>':`<button class="btn pri" data-a="rdone">${I.check} Markera som klar</button>`}</div>
     ${/^https:/i.test(r.docUrl||'')?`<p class="hint rlink">Word-versionen ligger i ${esc(c.name)} / ${esc(reportFolder())}. <a class="lnk" href="${esc(r.docUrl)}" target="_blank" rel="noopener">Öppna i Word ${I.ext}</a></p>`:r.docUrl==='demo'?`<p class="hint rlink">Word-versionen sparas i ${esc(c.name)} / ${esc(reportFolder())} när du är ansluten.</p>`:''}
+    <p class="hint rlink">${r.audience==='intern'?'<b>Internt bruk</b>: tid per person och försenade uppgifter kommer med.':'<b>Till kunden</b>: utan tid per person och utan markeringar för försenade uppgifter.'} Word och PDF: ${esc(tplLabel(c))}.${isAdmin()?` <a class="lnk" href="#settings-kunder-${c.slug}">Ändra</a>`:''}</p>
     ${ro?'':`<div class="rtb" role="toolbar" aria-label="Formatering">${tb.map(x=>x?`<button type="button" data-cmd="${x[0]}" title="${x[2]}" aria-label="${x[2]}">${x[1]}</button>`:'<span class="sep"></span>').join('')}</div>`}
     <article class="rdoc${ro?' ro':''}" data-file="${esc(r._file)}">
-      <header class="rhd"><span class="wm">Lennox PR</span><span>Månadsrapport</span></header>
+      <header class="rhd"><span class="wm">Lennox PR</span><span>${r.audience==='intern'?'Intern månadsrapport':'Månadsrapport'}</span></header>
       <h1>${esc(r.client)}</h1><p class="rsub">${esc(cap(C.monthLabel(r.month)))}</p>
       ${figs.length?`<div class="rfigs">${figs.map(f=>`<div><b>${esc(f.value)}</b><span>${esc(f.label)}</span></div>`).join('')}</div>`:''}
       ${r.sections.map((s,i)=>`<section class="rsec${s.hidden?' off':''}">
@@ -2036,20 +2063,69 @@ async function refreshReport(r,only){
   r.figures=d.figures; reportChanged(r,true); render(); return kept;
 }
 function vReports(){
-  const month=S.route.month||defMonth(), label=C.monthLabel(month), cl=vis(), nav=monthNav(month,m=>'#reports-'+m);
+  const month=S.route.month||defMonth(), label=C.monthLabel(month), all=vis(), nav=monthNav(month,m=>'#reports-'+m);
+  // Ens egna kunder först; administratörer har de övriga hopfällda, som i vänsterspalten.
+  const mine=all.filter(c=>inProject(c.name)), rest=all.filter(c=>!inProject(c.name)), split=mine.length&&rest.length, opened=!split||store.get('repOthers',false), cl=split&&!opened?mine:all;
   const head=`<div class="ph"><div><h1>Månadsrapporter</h1><p>En rapport per kund och månad med tid, uppgifter, möten och publicitet. Ändra texten här och ladda ner som Word eller PDF.</p></div></div>`;
   if(!S.rindex) return `<div class="wrap">${head}<div class="rbar">${nav}</div>${S.rerr?`<div class="box">Kunde inte läsa rapporterna: ${esc(S.rerr)} <button class="btn sm" data-a="rretry">Försök igen</button></div>`:'<div class="load">Hämtar rapporter…</div>'}</div>`;
   const missing=cl.filter(c=>!rEntry(c,month)&&!S.reports[rKey(c,month)]);
-  const rows=cl.map(c=>{const e=rEntry(c,month),r=S.reports[rKey(c,month)],f=r?.figures,h=`#c-${c.slug}-report-${month}`;
+  const rowOf=c=>{const e=rEntry(c,month),r=S.reports[rKey(c,month)],f=r?.figures,h=`#c-${c.slug}-report-${month}`;
     const st=!e&&!r?'<span class="hint">Inte skapad</span>':!r?'<span class="hint">…</span>':rPill(r);
     const when=r?.updated||e?.modified, who=r?.updatedBy||e?.by||'';
-    return `<tr class="click" data-a="go" data-h="${h}"><td><span class="cn"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}</span></td><td>${st}</td><td class="num">${f&&f.hours!=null?esc(fH(f.hours)):'–'}</td><td class="num">${f?f.done:'–'}</td><td class="num">${f?f.meetings:'–'}</td><td class="num">${f?f.articles:'–'}</td><td>${when?`${esc(fD(new Date(when)))}${who?' · '+esc(who.split(' ')[0]):''}`:'<span class="hint">–</span>'}</td><td>${!e&&!r?`<button class="btn sm" data-a="rcreate" data-c="${esc(c.name)}" data-m="${month}">Skapa</button>`:`<a class="lnk" href="${h}">Öppna</a>`}</td></tr>`}).join('');
-  return `<div class="wrap">${head}<div class="rbar">${nav}<span class="sp"></span>${missing.length?`<button class="btn pri" data-a="rall" data-m="${month}">${I.report} ${missing.length===cl.length?'Skapa alla':`Skapa ${missing.length} som saknas`}</button>`:''}</div>
-    <table class="tbl stack"><thead><tr><th>Kund</th><th>Status</th><th>Tid</th><th>Klara uppgifter</th><th>Möten</th><th>Artiklar</th><th>Senast ändrad</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    return `<tr class="click" data-a="go" data-h="${h}"><td><span class="cn"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}</span></td><td>${st}</td><td class="num">${f&&f.hours!=null?esc(fH(f.hours)):'–'}</td><td class="num">${f?f.done:'–'}</td><td class="num">${f?f.meetings:'–'}</td><td class="num">${f?f.articles:'–'}</td><td>${when?`${esc(fD(new Date(when)))}${who?' · '+esc(who.split(' ')[0]):''}`:'<span class="hint">–</span>'}</td><td>${!e&&!r?`<button class="btn sm" data-a="rcreate" data-c="${esc(c.name)}" data-m="${month}">Skapa</button>`:`<a class="lnk" href="${h}">Öppna</a>`}</td></tr>`};
+  const rows=(split?mine:cl).map(rowOf).join('');
+  return `<div class="wrap">${head}<div class="rbar">${nav}<span class="sp"></span>${missing.length?`<button class="btn pri" data-a="rall" data-m="${month}" data-only="${esc(cl.map(c=>c.slug).join(','))}">${I.report} ${missing.length===cl.length?'Skapa alla':`Skapa ${missing.length} som saknas`}</button>`:''}</div>
+    <table class="tbl stack"><thead><tr><th>Kund</th><th>Status</th><th>Tid</th><th>Klara uppgifter</th><th>Möten</th><th>Artiklar</th><th>Senast ändrad</th><th></th></tr></thead><tbody>${split?`<tr class="grp"><td colspan="8">Mina kunder</td></tr>`:''}${rows}${split?`<tr class="grp tog" data-a="repothers"><td colspan="8">${opened?I.chevD:I.chevR} Övriga kunder <span class="hint">${rest.length}</span></td></tr>${opened?rest.map(rowOf).join(''):''}`:''}</tbody></table>
     <p class="hint" style="margin-top:14px">Rapporterna för ${esc(label)} bygger på tiden i Fortnox, uppgifter som blev klara, kundmöten i kalendern och artiklarna i medietrackern. De sparas i SharePoint (${esc(CFG_DIR)}/rapporter), och när en rapport markeras som klar sparas den också som Word i kundens mapp ${esc(reportFolder())}.</p></div>`;
 }
 /* ---------- Word ---------- */
-async function reportBlob(r){await loadScript('vendor/docx.umd.js');return window.docx.Packer.toBlob(reportDocx(window.docx,r))}
+/* Mallen som gäller för en kund: kundens egen, annars Lennox standardmall om en sådan är uppladdad, annars Klientdesks egen. */
+function tplFor(c){return c?.reportTpl==='own'&&c.reportTemplate?.id?c.reportTemplate:S.cfg?.reportTemplate?.id?S.cfg.reportTemplate:null}
+function tplLabel(c){const t=tplFor(c);return !t?'Klientdesks standard':c?.reportTpl==='own'&&c.reportTemplate?.id?`Kundens egen mall (${t.name})`:`Lennox standardmall (${t.name})`}
+/* Gör om ett avsnitt till ren text med radbrytningar, för egna mallar. */
+function reportText(h){
+  const el=new DOMParser().parseFromString(safeHtml(h||''),'text/html').body;
+  el.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+  el.querySelectorAll('li').forEach(li=>li.prepend('• '));
+  el.querySelectorAll('tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(i)td.prepend(' · ')}));
+  el.querySelectorAll('p,li,tr,h1,h2,h3,h4,div,table,ul,ol').forEach(x=>x.append('\n'));
+  return el.textContent.replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+}
+async function fillTemplate(buf,data){
+  await loadScript('vendor/kd-template.js');
+  const {PizZip,Docxtemplater}=window.KDTemplate;
+  let doc;
+  try{doc=new Docxtemplater(new PizZip(buf),{paragraphLoop:true,linebreaks:true,nullGetter:()=>''});doc.render(data)}
+  catch(e){const errs=(e?.properties?.errors||[]).map(x=>x?.properties?.explanation||x?.message).filter(Boolean);throw new Error('Mallen kunde inte fyllas i: '+(errs.length?errs.slice(0,3).join(' · '):e.message||'okänt fel'))}
+  return doc.getZip().generate({type:'blob',mimeType:DOCX,compression:'DEFLATE'});
+}
+async function reportBlob(r){
+  const c=cByName(r.client), tpl=tplFor(c);
+  if(tpl){const [buf,d]=await Promise.all([api.templateBytes(tpl),reportInput(c,r.month)]);return fillTemplate(buf,C.reportTemplateData({report:r,data:d,text:reportText}))}
+  await loadScript('vendor/docx.umd.js');return window.docx.Packer.toBlob(reportDocx(window.docx,r));
+}
+/* En Word-fil med alla fält på plats, att utgå från när man gör en egen mall. */
+async function sampleTemplateBlob(){
+  await loadScript('vendor/docx.umd.js');
+  const {Document,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,Footer,AlignmentType}=window.docx;
+  const P=(t,o={})=>new Paragraph({children:[new TextRun({text:t,...o})]}), H=t=>new Paragraph({heading:HeadingLevel.HEADING_2,children:[new TextRun(t)]});
+  const cell=t=>new TableCell({children:[P(t)]}), head=t=>new TableCell({children:[P(t,{bold:true})]});
+  const tbl=(cols,loop)=>new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({children:cols.map(x=>head(x[0]))}),new TableRow({children:cols.map((x,i)=>cell((i===0?`{#${loop}}`:'')+`{${x[1]}}`+(i===cols.length-1?`{/${loop}}`:'')))})]});
+  const doc=new Document({sections:[{footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:'{kund} · {månad}',color:'8C867F',size:16})]})]})},children:[
+    P('Lennox PR · {rapporttyp}',{color:'8C867F',size:18}),
+    new Paragraph({heading:HeadingLevel.TITLE,children:[new TextRun('{kund}')]}),
+    P('Månadsrapport {månad}',{size:28}),
+    P('{#intern}Intern rapport, skickas inte till kunden.{/intern}',{italics:true,color:'C92F2F'}),
+    H('Sammanfattning'),P('{sammanfattning}'),
+    H('Tid'),P('{tid_text}'),
+    H('Genomförda uppgifter'),tbl([['Uppgift','titel'],['Ansvarig','ansvarig'],['Klar','klar']],'uppgifter'),
+    H('Möten'),tbl([['Datum','datum'],['Möte','ämne']],'möten'),
+    H('Publicitet'),P('{antal_artiklar} artiklar · räckvidd {räckvidd_totalt}'),
+    tbl([['Datum','datum'],['Medium','medium'],['Rubrik','rubrik'],['Räckvidd','räckvidd']],'artiklar'),
+    H('Nästa steg'),P('{nästa_steg}'),
+  ]}]});
+  return window.docx.Packer.toBlob(doc);
+}
 function reportDocx(X,r){
   const {Document,Paragraph,TextRun,HeadingLevel,Table,TableRow,TableCell,WidthType,ShadingType,ExternalHyperlink,LevelFormat,AlignmentType,BorderStyle,Footer,PageNumber,TableLayoutType}=X;
   const W=9638, bd={style:BorderStyle.SINGLE,size:4,color:'D9D2CA'}, wh=sz=>({style:BorderStyle.SINGLE,size:sz,color:'FFFFFF'});
@@ -2126,7 +2202,7 @@ function reportDocx(X,r){
     }},
     numbering:{config:[{reference:'num',levels:lv(LevelFormat.DECIMAL,l=>`%${l+1}.`)},{reference:'bul',levels:lv(LevelFormat.BULLET,'•')}]},
     sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1134,right:1134}}},
-      footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:`${r.client} · ${C.monthLabel(r.month)} · sida `,color:'8C867F',size:16}),new TextRun({children:[PageNumber.CURRENT],color:'8C867F',size:16})]})]})},
+      footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:`${r.audience==='intern'?'Internt · ':''}${r.client} · ${C.monthLabel(r.month)} · sida `,color:'8C867F',size:16}),new TextRun({children:[PageNumber.CURRENT],color:'8C867F',size:16})]})]})},
       children:kids}],
   });
 }
@@ -2464,6 +2540,19 @@ function budgetEditor(c){
     ${bs.length>1?'<p class="hint" style="margin:6px 0 0">Har kunden flera avtal, välj vilka projekt i Fortnox som hör till vilket. Det första avtalet visas överst på kundsidan och på Alla kunder.</p>':''}`;
 }
 function saveBudgets(c,bs){setClientCfg(c,{budgets:bs.map(b=>({id:b.id,type:b.type,name:b.name||'',hours:+b.hours||0,months:b.months||{},from:b.from||'',to:b.to||'',projects:b.projects||[]})),budget:0})}
+/* Månadsrapporten per kund: internt bruk eller till kunden, och mall. */
+function tplStatus(t,who){return t?.id?`<span class="tpls">${I.doc}<span><b>${esc(t.name)}</b>${t.at?` · uppladdad ${esc(fD(new Date(t.at)))}${t.by?' av '+esc(t.by):''}`:''}</span>${/^https:/i.test(t.webUrl||'')?`<a class="lnk" href="${esc(t.webUrl)}" target="_blank" rel="noopener">Öppna i Word ${I.ext}</a>`:''}</span>`:`<span class="hint">Ingen ${who} är uppladdad.</span>`}
+function tplUpload(key,label){return `<label class="btn sm">${I.plus} ${label}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-tplup="${esc(key)}" hidden></label>`}
+function tplFieldsHelp(){return `<details class="bsf"><summary>Fält du kan använda i en egen mall</summary><p class="hint" style="margin:4px 0">Skriv fältnamnet inom klammerparenteser i Word, till exempel {kund}. En lista upprepas för varje rad: lägg {#uppgifter} och {/uppgifter} runt det som ska upprepas, gärna i en tabellrad.</p>${C.TEMPLATE_FIELDS.map(([g,fs])=>`<p class="hint" style="margin:8px 0 2px"><b>${esc(g)}</b></p><ul class="tplf">${fs.map(([k,d])=>`<li><code>{${esc(k)}}</code> ${esc(d)}</li>`).join('')}</ul>`).join('')}</details>`}
+function reportSetup(c){
+  const n=esc(c.name), g=S.cfg.reportTemplate;
+  return `<div class="frm"><div><label class="lbl" for="rf-${esc(c.slug)}">Rapporten är för</label><select class="in" id="rf-${esc(c.slug)}" data-cs="reportFor" data-c="${n}"><option value="kund"${c.reportFor==='kund'?' selected':''}>Kunden</option><option value="intern"${c.reportFor==='intern'?' selected':''}>Internt bruk</option></select>
+      <span class="hint">${c.reportFor==='intern'?'Med tid per person och markeringar för försenade uppgifter.':'Utan tid per person och utan markeringar för försenade uppgifter.'} Gäller nya rapporter.</span></div>
+    <div><label class="lbl" for="rt-${esc(c.slug)}">Mall för Word och PDF</label><select class="in" id="rt-${esc(c.slug)}" data-cs="reportTpl" data-c="${n}"><option value="std"${c.reportTpl==='std'?' selected':''}>Lennox standard${g?.id?'':' (Klientdesks egen)'}</option><option value="own"${c.reportTpl==='own'?' selected':''}>Egen mall för kunden</option></select>
+      <span class="hint">${c.reportTpl==='std'?(g?.id?`Lennox standardmall: ${esc(g.name)}.`:'Ingen standardmall är uppladdad, så Klientdesks egen layout används. Ladda upp en under Inställningar → Dagordningar och rapporter.'):''}</span></div>
+    ${c.reportTpl==='own'?`<div class="full">${tplStatus(c.reportTemplate,'mall för kunden')}<div class="pdfrow" style="margin-top:6px">${tplUpload(c.name,c.reportTemplate?.id?'Byt mall':'Ladda upp Word-mall')}${c.reportTemplate?.id?`<button class="btn sm ghost" data-a="tpldel" data-c="${n}">Ta bort</button>`:''}</div></div>`:''}
+    <div class="full"><div class="pdfrow"><button class="btn sm ghost" data-a="tplsample">${I.doc} Ladda ner exempelmall</button>${tplFor(c)?`<button class="btn sm ghost" data-a="tpltest" data-c="${n}">Testa mallen med den här månaden</button>`:''}</div>${tplFieldsHelp()}</div></div>`;
+}
 function clientSettingsBlock(){
   const cl=S.clients; if(!cl.length) return '<p class="hint">Inga kundmappar hittades.</p>';
   const r=S.route, c=(r.v==='settings'&&r.sec==='kunder'&&cl.find(x=>x.slug===r.slug))||cl[0];
@@ -2507,6 +2596,7 @@ function clientSettings(c){
           ${c.calNo.length?`<div class="full"><details class="bsf"><summary>Markerat som inte relevant (${c.calNo.length})</summary><p class="hint" style="margin:4px 0">Claude föreslår färre händelser som liknar de här. Ta bort en markering om den var fel.</p><ul class="calno">${c.calNo.map((x,i)=>`<li><span>${esc(x.title)}</span><button class="btn sm ghost" data-a="calnodel" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort markeringen för ${esc(x.title)}">${I.x||'×'}</button></li>`).join('')}</ul></details></div>`:''}<div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
             ${calFeedRows(c)}
             <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div></div>`)}
+      ${card(I.report,'Månadsrapport','Vem rapporten är för och vilken mall Word och PDF använder.',reportSetup(c))}
     </div>`;
 }
 function vSettings(){
@@ -2563,6 +2653,9 @@ function vSettings(){
       <div class="frm">
         <div class="full"><label class="lbl" for="s-agf">Mapp för dagordningar i varje kundmapp</label><input class="in" id="s-agf" data-g="agendaFolder" value="${esc(S.cfg.agendaFolder)}" placeholder="Dagordningar"><span class="hint">Snedstreck för undermapp, t.ex. Mötesanteckningar/Dagordningar. Skapas om den saknas.</span></div>
         <div class="full"><label class="lbl" for="s-rpf">Mapp för månadsrapporter i varje kundmapp</label><input class="in" id="s-rpf" data-g="reportFolder" value="${esc(S.cfg.reportFolder)}" placeholder="Rapporter"><span class="hint">När en månadsrapport markeras som klar sparas den som Word här.</span></div>
+        <div class="full"><label class="lbl">Lennox standardmall för månadsrapporter (Word, valfritt)</label>${tplStatus(S.cfg.reportTemplate,'standardmall')}
+          <div class="pdfrow" style="margin-top:6px">${tplUpload('__standard',S.cfg.reportTemplate?.id?'Byt mall':'Ladda upp Word-mall')}${S.cfg.reportTemplate?.id?'<button class="btn sm ghost" data-a="tpldel" data-c="">Ta bort</button>':''}<button class="btn sm ghost" data-a="tplsample">${I.doc} Ladda ner exempelmall</button></div>
+          <span class="hint">Används av alla kunder som inte har en egen mall. Utan standardmall används Klientdesks egen layout. Vilka fält som finns står under varje kund i Inställningar → Kunder → Månadsrapport.</span></div>
         <div class="full"><label class="lbl" for="s-in">Första raden i varje uppdatering</label><input class="in" id="s-in" data-g="intro" value="${esc(S.cfg.intro)}"><span class="hint">{kund} och {vecka} fylls i automatiskt.</span></div>
         <div class="full"><label class="lbl" for="s-out">Sista raden</label><input class="in" id="s-out" data-g="outro" value="${esc(S.cfg.outro)}"></div>
       </div>
@@ -2995,7 +3088,7 @@ document.addEventListener('click',async e=>{
     case 'rcreate': {const m=t.dataset.m;t.disabled=true;t.textContent='Skapar…';
       try{await createReport(cl,m);toast('Rapporten är skapad. Klicka i texten för att ändra.');if(S.route.v==='reports')location.hash=`c-${cl.slug}-report-${m}`;else render()}
       catch(err){toast('Kunde inte skapa rapporten: '+err.message,true);render()}break}
-    case 'rall': {const m=t.dataset.m,todo=vis().filter(c=>!rEntry(c,m)&&!S.reports[rKey(c,m)]);t.disabled=true;let n=0;
+    case 'rall': {const m=t.dataset.m,only=(t.dataset.only||'').split(',').filter(Boolean),todo=vis().filter(c=>(!only.length||only.includes(c.slug))&&!rEntry(c,m)&&!S.reports[rKey(c,m)]);t.disabled=true;let n=0;
       for(const c of todo){t.textContent=`Skapar ${n+1} av ${todo.length}…`;try{await createReport(c,m);n++}catch(err){toast(`${c.name}: ${err.message}`,true)}}
       render();if(n)toast(`${n} ${n===1?'rapport skapad':'rapporter skapade'} för ${C.monthLabel(m)}`);break}
     case 'rsave': {const r=curReport();if(r)saveReport(r);break}
@@ -3012,7 +3105,10 @@ document.addEventListener('click',async e=>{
     case 'radd': {const r=curReport();if(!r)break;syncReport();r.sections.push({id:'x'+Date.now().toString(36),title:'Nytt avsnitt',html:'<p><br></p>',auto:false,edited:true,hidden:false});reportChanged(r);render();
       const h=$$('.rtitle').at(-1);if(h){h.scrollIntoView({block:'center'});h.focus();getSelection().selectAllChildren(h)}break}
     case 'rword': {const r=curReport();if(!r)break;syncReport();try{toast('Skapar Word-filen…');download(await reportBlob(r),C.reportDocName(r.month,r.client)+'.docx');toast('Word-filen är nedladdad')}catch(err){toast(framed&&!window.docx?'Word-filen kan inte skapas i den här förhandsvisningen. Öppna Klientdesk på GitHub Pages-adressen för att ladda ner den.':'Kunde inte skapa Word-filen: '+err.message,true)}break}
-    case 'rpdf': {const r=curReport();if(!r)break;syncReport();printReport(r);break}
+    case 'rpdf': {const r=curReport();if(!r)break;syncReport();const c=cByName(r.client);
+      if(!tplFor(c)){printReport(r);break}
+      try{toast('Fyller i mallen och gör PDF…');const name=C.reportDocName(r.month,r.client);download(await api.docxToPdf(name+'.docx',await reportBlob(r)),name+'.pdf');toast('PDF-filen är nedladdad')}catch(err){toast(err.message,true)}
+      break}
     case 'rdone': {const r=curReport();if(!r)break;syncReport();const c=cByName(r.client);t.disabled=true;t.textContent='Sparar…';let ok=true;
       try{r.docUrl=await api.saveReportDoc(c,C.reportDocName(r.month,r.client)+'.docx',S.mode==='live'?await reportBlob(r):null)}catch(err){ok=false;toast('Word-filen kunde inte sparas i kundmappen: '+err.message,true)}
       r.status='klar';reportChanged(r,true);render();
@@ -3067,7 +3163,11 @@ document.addEventListener('click',async e=>{
       for(const ev2 of pick){t.textContent=`Lägger till ${n+1} av ${pick.length}…`;const {dup,...rest}=ev2;
         try{S.cal.push(await api.addCal({...rest,client:x.client,status:'Aktiv',origin:'Claude-projekt',key:C.calKey(rest)}));n++}catch(err){toast('Kunde inte lägga till: '+err.message,true);break}}
       $('#modal').classList.remove('open');S.imp=null;render();if(n)toast(`${n} ${n===1?'händelse tillagd':'händelser tillagda'} i kalendern`);break}
+    case 'repothers': store.set('repOthers',!store.get('repOthers',false)); render(); break;
     case 'sideothers': store.set('sideOthers',!store.get('sideOthers',false)); renderSide(); break;
+    case 'tpldel': {const c=t.dataset.c?cByName(t.dataset.c):null;if(c)setClientCfg(c,{reportTemplate:null,reportTpl:'std'});else{S.cfg.reportTemplate=null;saveSoon()}render();toast('Mallen är borttagen ur Klientdesk.');break}
+    case 'tplsample': {try{download(await sampleTemplateBlob(),'Klientdesk exempelmall manadsrapport.docx');toast('Exempelmallen är nedladdad. Ändra utseendet i Word och ladda upp den.')}catch(err){toast(err.message,true)}break}
+    case 'tpltest': {const c=cByName(t.dataset.c);if(!c)break;t.disabled=true;try{toast('Fyller i mallen…');const m=C.monthKey(today()),r=S.reports[rKey(c,m)]||await buildReport(c,m);download(await reportBlob(r),`Test ${C.reportDocName(m,c.name)}.docx`);toast('Testfilen är nedladdad.')}catch(err){toast(err.message,true)}t.disabled=false;break}
     case 'budproj': {const c=cByName(t.dataset.c);if(!c)break;const bs=C.budgetsOf(c),b=bs[+t.dataset.i];if(!b)break;const p=t.dataset.p;
       b.projects=b.projects.includes(p)?b.projects.filter(x=>x!==p):[...b.projects,p];saveBudgets(c,bs);render();break}
     case 'budadd': case 'buddel': {const c=cByName(t.dataset.c);if(!c)break;const bs=C.budgetsOf(c);
@@ -3125,6 +3225,7 @@ document.addEventListener('change',e=>{
     if(f==='research') setClientCfg(c,{research:t.checked});
     if(f==='briefMode'){setClientCfg(c,{briefMode:t.value});render();return}
     if(f==='newsWeb'||f==='newsPost'){setClientCfg(c,{[f]:t.checked});render();return}
+    if(f==='reportFor'||f==='reportTpl'){setClientCfg(c,{[f]:t.value});render();return}
     if(f==='newsFreq'){setClientCfg(c,{newsFreq:t.value,news:t.value!=='off'});render();return}
     if(f==='mediaWords') setClientCfg(c,{mediaWords:t.value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean)});
     if(f==='briefSkip') setClientCfg(c,{briefSkip:t.value.split(/[,;]+/).map(x=>x.trim().replace(/^\/+|\/+$/g,'')).filter(Boolean)});
@@ -3137,6 +3238,15 @@ document.addEventListener('change',e=>{
     if(old&&nw&&old!==nw)for(const p of Object.values(S.cfg.clients)){if(lc(p.lead)===old)p.lead=nw;if(Array.isArray(p.members))p.members=p.members.map(e=>lc(e)===old?nw:e)}
     saveSoon();return}
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
+  if(t.dataset.tplup!==undefined){const f=t.files?.[0];if(!f)return;const key=t.dataset.tplup,global=key==='__standard',c=global?null:cByName(key);
+    if(!/\.docx$/i.test(f.name)){toast('Mallen ska vara en Word-fil (.docx).',true);return}
+    if(f.size>10e6){toast('Mallen är för stor (högst 10 MB).',true);return}
+    (async()=>{try{toast('Laddar upp mallen…');
+      await loadScript('vendor/kd-template.js');try{new window.KDTemplate.Docxtemplater(new window.KDTemplate.PizZip(await f.arrayBuffer()),{paragraphLoop:true,linebreaks:true})}catch(e){const errs=(e?.properties?.errors||[]).map(x=>x?.properties?.explanation).filter(Boolean);throw new Error('Mallen har fel: '+(errs.slice(0,3).join(' · ')||e.message))}
+      const x=await api.uploadTemplate(global?'standard':'kund-'+c.slug,f), meta={...x,at:new Date().toISOString(),by:S.me.name};
+      if(global){S.cfg.reportTemplate=meta;saveSoon()}else setClientCfg(c,{reportTemplate:meta,reportTpl:'own'});
+      render();toast(global?'Standardmallen är uppladdad.':`Mallen för ${c.name} är uppladdad.`)}catch(err){toast(err.message,true)}})();
+    return}
   if(t.dataset.bud){const c=cByName(t.dataset.c);if(!c)return;const bs=C.budgetsOf(c),b=bs[+t.dataset.i];if(!b)return;const k=t.dataset.bud,num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)&&x>0?x:0};
     if(k==='type'){b.type=t.value;if(b.type==='project'&&!b.from){const d=new Date();b.from=C.monthKey(d);b.to=C.monthKey(new Date(d.getFullYear(),d.getMonth()+5,1))}}
     else if(k==='hours') b.hours=num(t.value);
