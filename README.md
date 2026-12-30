@@ -178,10 +178,12 @@ Kräver att Lennox Fortnox har licens för tidredovisning och en integrationslic
    Därefter loggar jobbet in med Fortnox servicekonto (Client Credentials). Det finns inga lösenord eller refresh-tokens som behöver förnyas.
 5. **Per kund** under Inställningar → Kunder anger du:
    - **Fortnox-kundnummer** (flera går att ange med komma). Kunder som heter samma sak i Fortnox kopplas automatiskt.
-   - **Avtal** (under *Tid*). En kund kan ha ett månadsavtal och flera projektbudgetar:
+   - **Avtal** (under *Tid*). En kund kan ha flera avtal, av tre typer:
      - **Timmar per månad**: visar tid kvar av månadens timmar. Under *Andra timmar vissa månader* anger du undantag, till exempel fler timmar i januari eller färre i juli.
      - **Retainer plus timmar**: timmarna som ingår per månad. Det som går över visas som **extra att fakturera**, på kundsidan, i måndagsuppdateringen och i månadsrapporten. Outnyttjade timmar försvinner vid månadens slut. Även här går det att ange andra timmar vissa månader.
-     - **Projektbudget**: timmar totalt för en period (från och med, till och med). Välj vilka **projekt i Fortnox** som räknas hit. Flera projekt kan dela en budget, men ett projekt räknas bara mot en budget. Tid på kunden som inte hör till något valt projekt räknas mot månadsavtalet. Väljer du inga projekt räknas all kundens tid under perioden mot projektbudgeten, och då får månadsavtalet ingen tid. Klientdesk visar hur mycket som är kvar, hur långt perioden har gått och en prognos för slutet, när en sjättedel av perioden har gått.
+     - **Projektbudget**: timmar totalt för en period (från och med, till och med). Klientdesk visar hur mycket som är kvar, hur långt perioden har gått och en prognos för slutet, när en sjättedel av perioden har gått.
+
+     Varje avtal kan kopplas till ett eller flera **projekt i Fortnox** och får då tiden på dem. Ett projekt räknas bara mot ett avtal. Exempel: tre projekt räknas mot en retainer på 40 timmar och det fjärde mot ett eget avtal med timmar per månad. Ett avtal utan valda projekt får den tid som blir över (en projektbudget under sin period går före ett månadsavtal). Tid som inget avtal tar visas på kundsidan som tid utan avtal. Det första avtalet visas överst på kundsidan och på Alla kunder.
      Projekten visas när det har rapporterats tid på dem i Fortnox. Den första körningen efter uppdateringen hämtar om de sparade månaderna, så att projekttiden kommer med bakåt.
 
 6. **Knappen Rapportera tid.** Varje kund har en knapp under *Tid* som öppnar Fortnox, med kundens kundnummer bredvid så att man väljer rätt kund. Tid rapporteras alltid i Fortnox (Fortnox API låter inte andra program skapa tidrapporter), och Klientdesk visar den. Under **Inställningar → Fortnox** kan du klistra in adressen till tidrapporteringen i Fortnox, så öppnar knappen den sidan direkt. Bara adresser hos Fortnox (`…fortnox.se`) godtas.

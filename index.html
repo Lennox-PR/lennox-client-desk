@@ -1054,11 +1054,11 @@ function demoData(){
   cfg.clients['Brightwater Bank'].briefMode='review';
   // Avtal: Nordkap har retainer plus ett projekt i Fortnox, Fjällhus timmar per månad med ett undantag, Stadsodling en projektbudget för all tid.
   const addProj=(mk,num,pp)=>{const x=tid.months[mk]?.customers?.[num];if(x)x.projects=pp};
-  addProj(C.monthKey(today()),'1001',{'201':{hours:hr(7),charge:hr(7)},'202':{hours:hr(2.5),charge:hr(2.5)}});
-  addProj(C.monthKey(pm),'1001',{'201':{hours:12,charge:12},'202':{hours:4,charge:4}});
-  tid.projects=[{number:'201',name:'Vindpark Storberget, kommunikation',customer:'1001'},{number:'202',name:'Vindpark Storberget, samråd',customer:'1001'},{number:'203',name:'Årsredovisning',customer:'1001'}];
+  addProj(C.monthKey(today()),'1001',{'200':{hours:hr(14),charge:hr(14)},'201':{hours:hr(7),charge:hr(7)},'202':{hours:hr(2.5),charge:hr(2.5)},'203':{hours:hr(6),charge:hr(6)}});
+  addProj(C.monthKey(pm),'1001',{'200':{hours:16,charge:16},'201':{hours:12,charge:12},'202':{hours:4,charge:4},'203':{hours:5,charge:5}});
+  tid.projects=[{number:'200',name:'Löpande PR',customer:'1001'},{number:'201',name:'Vindpark Storberget, kommunikation',customer:'1001'},{number:'202',name:'Vindpark Storberget, samråd',customer:'1001'},{number:'203',name:'Hållbarhetsrapporten',customer:'1001'}];
   const mkOff=o=>C.monthKey(new Date(today().getFullYear(),today().getMonth()+o,1));
-  cfg.clients['Nordkap Energi'].budgets=[{id:'r1',type:'retainer',hours:20},{id:'p1',type:'project',name:'Vindpark Storberget',hours:120,from:mkOff(-1),to:mkOff(3),projects:['201','202']}];
+  cfg.clients['Nordkap Energi'].budgets=[{id:'r1',type:'retainer',name:'Retainer',hours:32,months:{[mkOff(1)]:45},projects:['200','201','202']},{id:'m2',type:'monthly',name:'Hållbarhetsrapporten',hours:10,projects:['203']}];
   cfg.clients['Fjällhus Hotell'].budgets=[{id:'m1',type:'monthly',hours:20,months:{[mkOff(1)]:35}}];
   cfg.clients['Stadsodling'].budgets=[{id:'p2',type:'project',name:'Skördefesten',hours:40,from:mkOff(-1),to:mkOff(1)}];
   const hAgo=h=>new Date(Date.now()-h*36e5).toISOString(), dAgo=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10);
@@ -1245,17 +1245,22 @@ function timeBlock(c){
   const f=fxNums(c);
   if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">${c.internal?'Välj kundnumret för intern tid i Fortnox':'Koppla kunden till ett Fortnox-kundnummer'} i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
   const t=tm(c), max=Math.max(1,...t.users.map(u=>u.hours)), upd=new Date(S.tid.updated);
-  const big=t.budget?(t.retainer?(t.extra?`<b class="over">${fH(t.extra)}</b><span>extra att fakturera utöver retainern på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av retainerns ${fH(t.budget)}</span>`)
+  const mainLbl=t.agreements.length&&t.mainName?`${esc(t.mainName)}: `:'';
+  const big=t.budget?(t.retainer?(t.extra?`<b class="over">${fH(t.extra)}</b><span>${mainLbl}extra att fakturera utöver retainern på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>${mainLbl}kvar av retainerns ${fH(t.budget)}</span>`)
     :t.left<0?`<b class="over">${fH(-t.left)}</b><span>över budget på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av ${fH(t.budget)}</span>`):`<b>${fH(t.hours)}</b><span>rapporterat i ${mn}</span>`;
   const onProj=t.hours-t.mainHours;
-  const sub=[t.budget?`${fH(t.mainHours)} rapporterat${onProj>.05?` och ${fH(onProj)} på projekt`:''}`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.exception?`${fH(t.budget)} gäller för ${mn}`:'',t.budget&&!t.extra?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
-  const projs=t.projects.filter(p=>p.budget&&!p.ended||p.active).map(p=>`<div class="tproj"><div class="tph"><span class="nm">${esc(p.name)}</span><span class="hint">${esc(C.budgetPeriod(p))}</span><b class="${p.status}">${p.left<0?fH(-p.left)+' över':fH(p.left)+' kvar'}</b></div>
+  const sub=[t.budget?`${fH(t.mainHours)} rapporterat${onProj>.05?` (${fH(t.hours)} totalt)`:''}`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.exception?`${fH(t.budget)} gäller för ${mn}`:'',t.budget&&!t.extra?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
+  const agr=t.agreements.map(a=>`<div class="tproj"><div class="tph"><span class="nm">${esc(a.name)}</span><span class="hint">${a.type==='retainer'?'retainer':'per månad'}</span><b class="${a.extra?'over':a.status}">${a.extra?fH(a.extra)+' extra':a.left<0?fH(-a.left)+' över':fH(a.left)+' kvar'}</b></div>
+      <div class="tbar"><i class="${a.extra?'over':a.status}" style="--w:${pct(a.used,a.budget)}"></i><u style="--p:${pct(a.pace,a.budget)}" title="Förväntat hittills: ${fH(a.pace)}"></u></div>
+      <p class="tsub">${fH(a.used)} av ${fH(a.budget)}${a.extra?` · ${fH(a.extra)} extra att fakturera`:''}${a.exception?` · ${fH(a.budget)} gäller för ${mn}`:''}</p></div>`).join('');
+  const projs=agr+t.projects.filter(p=>p.budget&&!p.ended||p.active).map(p=>`<div class="tproj"><div class="tph"><span class="nm">${esc(p.name)}</span><span class="hint">${esc(C.budgetPeriod(p))}</span><b class="${p.status}">${p.left<0?fH(-p.left)+' över':fH(p.left)+' kvar'}</b></div>
       <div class="tbar"><i class="${p.status}" style="--w:${pct(p.used,p.budget)}"></i>${p.elapsed!=null?`<u style="--p:${(Math.min(1,p.elapsed)*100).toFixed(1)}%" title="Så här långt har perioden gått"></u>`:''}</div>
       <p class="tsub">${fH(p.used)} av ${fH(p.budget)}${p.monthUsed?` · ${fH(p.monthUsed)} i ${mn}`:''}${p.forecast!=null?` · i den här takten ${fH(p.forecast)} vid slutet${p.forecast>p.budget*1.05?`, <span class="late">${fH(p.forecast-p.budget)} över</span>`:''}`:''}${!p.active&&!p.ended?' · har inte börjat':''}</p></div>`).join('');
   return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="tbig">${big}</div>
     ${t.budget?`<div class="tbar big"><i class="${t.extra?'over':t.status}" style="--w:${pct(t.mainHours,t.budget)}"></i><u style="--p:${pct(t.pace,t.budget)}" title="Förväntat hittills: ${fH(t.pace)}"></u></div>`:''}
     ${sub?`<p class="tsub">${sub}</p>`:''}
     ${projs?`<div class="tprojs">${projs}</div>`:''}
+    ${t.unassigned>.05?`<p class="tsub" style="margin-top:8px">${fH(t.unassigned)} i ${mn} hör inte till något avtal, till exempel tid på andra projekt eller utan projekt.</p>`:''}
     ${t.users.map(u=>`<div class="tp">${av(u.name)}<span class="nm">${esc(u.name)}</span><span class="tbar"><i style="--w:${pct(u.hours,max)};background:var(--ink3)"></i></span><span class="h">${fH(u.hours)}</span></div>`).join('')||'<div class="empty">Ingen tid rapporterad än den här månaden.</div>'}
     <p class="tfoot">Från Fortnox${f.auto?(c.internal?' (interna kunder)':' (kopplad på namnet)'):''} · uppdaterad ${esc(fD(upd))} ${fT(upd)} · ${cap(t.prevMonth)}: ${fH(t.prevHours)}</p></div>`;
 }
@@ -2422,29 +2427,41 @@ function briefStatus(c){
 }
 /* Avtal om timmar per kund (se budgetsOf i core.js). Sparas som budgets i kundens inställningar. */
 function budgetEditor(c){
-  const bs=C.budgetsOf(c), n=esc(c.name), hasMain=bs.some(b=>b.type!=='project'), mk0=C.monthKey(new Date());
+  const bs=C.budgetsOf(c), n=esc(c.name), mk0=C.monthKey(new Date());
   const nextMonths=Array.from({length:12},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+i-1);return C.monthKey(d)});
   const fxProj=(S.tid?.projects||[]).filter(p=>fxNums(c).numbers.includes(String(p.customer)));
+  const open=bs.filter(b=>!b.projects.length), openMonthly=open.filter(b=>b.type!=='project');
+  const projPicker=(b,i,f)=>{
+    const used=new Set(b.projects), elsewhere=new Map(bs.filter((x,j)=>j!==i).flatMap(x=>x.projects.map(p=>[p,x.name||'ett annat avtal'])));
+    const chip=p=>{const k=String(p.number),lbl=`${esc(k)}${p.name?' · '+esc(p.name):''}`;return elsewhere.has(k)&&!used.has(k)?`<span class="och dis" title="Räknas redan mot ${esc(elsewhere.get(k))}">${lbl}</span>`:`<button type="button" class="och${used.has(k)?' on':''}" data-a="budproj" data-c="${n}" data-i="${i}" data-p="${esc(k)}" aria-pressed="${used.has(k)}">${lbl}</button>`};
+    const others=bs.length>1;
+    const hint=b.projects.length?`Bara tid på de här projekten räknas hit.`
+      :b.type==='project'?(others?'<span class="late">Inga projekt valda: all kundens tid under perioden räknas hit, och de andra avtalen får bara tid på sina egna projekt.</span>':'Inga projekt valda: all kundens tid under perioden räknas hit.')
+      :openMonthly.length>1?'<span class="late">Flera avtal saknar valda projekt. Bara det första av dem får tiden som blir över.</span>'
+      :(others?'Inga projekt valda: tiden som inte hör till något annat avtal räknas hit.':'Inga projekt valda: all kundens tid räknas hit.');
+    return `<div class="full"><label class="lbl">Projekt i Fortnox som räknas hit${b.type==='project'?'':' (valfritt)'}</label>${fxProj.length?`<div class="chips">${fxProj.map(chip).join('')}</div>`:''}
+      <input class="in" ${f('projects')} value="${esc(b.projects.join(', '))}" placeholder="Projektnummer, t.ex. 12, 14"><span class="hint">${hint}${fxProj.length?'':' Projekten visas här när det har rapporterats tid på dem i Fortnox.'}</span></div>`;
+  };
   const row=(b,i)=>{
     const f=k=>`data-bud="${k}" data-c="${n}" data-i="${i}"`;
-    const types=C.BUDGET_TYPES.map(([k,l])=>`<option value="${k}"${b.type===k?' selected':''}${k!=='project'&&hasMain&&b.type==='project'?' disabled':''}>${l}</option>`).join('');
-    let body='';
+    const types=C.BUDGET_TYPES.map(([k,l])=>`<option value="${k}"${b.type===k?' selected':''}>${l}</option>`).join('');
+    let body;
     if(b.type==='project'){
-      const used=new Set(b.projects), elsewhere=new Map(bs.filter((x,j)=>j!==i&&x.type==='project').flatMap(x=>x.projects.map(p=>[p,x.name||'en annan budget'])));
       body=`<div class="frm"><div><label class="lbl">Namn</label><input class="in" ${f('name')} value="${esc(b.name)}" placeholder="t.ex. Lansering våren 2027"></div><div><label class="lbl">Timmar totalt</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('hours')} value="${b.hours||''}" placeholder="t.ex. 300"></div>
         <div><label class="lbl">Från och med</label><input class="in" type="month" ${f('from')} value="${esc(b.from)}"></div><div><label class="lbl">Till och med</label><input class="in" type="month" ${f('to')} value="${esc(b.to)}"></div>
-        <div class="full"><label class="lbl">Projekt i Fortnox som räknas hit</label>${fxProj.length?`<div class="chips">${fxProj.map(p=>`${elsewhere.has(String(p.number))&&!used.has(String(p.number))?`<span class="och dis" title="Räknas redan mot ${esc(elsewhere.get(String(p.number)))}">${esc(p.number)}${p.name?' · '+esc(p.name):''}</span>`:`<button type="button" class="och${used.has(String(p.number))?' on':''}" data-a="budproj" data-c="${n}" data-i="${i}" data-p="${esc(p.number)}" aria-pressed="${used.has(String(p.number))}">${esc(p.number)}${p.name?' · '+esc(p.name):''}</button>`}`).join('')}</div>`:''}
-          <input class="in" ${f('projects')} value="${esc(b.projects.join(', '))}" placeholder="Projektnummer, t.ex. 12, 14"><span class="hint">${b.projects.length?'Bara tid på de här projekten räknas mot budgeten. Övrig tid räknas mot månadsavtalet.':hasMain?'<span class="late">Inga projekt valda: all kundens tid under perioden räknas mot projektbudgeten, och månadsavtalet får ingen tid. Välj projekten i Fortnox ovan.</span>':'Inga projekt valda: all kundens tid under perioden räknas mot budgeten.'}${fxProj.length?'':' Projekten visas här när det har rapporterats tid på dem i Fortnox.'}</span></div></div>`;
+        ${projPicker(b,i,f)}</div>`;
     }else{
       const exc=Object.keys(b.months).length;
-      body=`<div class="frm"><div><label class="lbl">${b.type==='retainer'?'Timmar som ingår per månad':'Timmar per månad'}</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('hours')} value="${b.hours||''}" placeholder="t.ex. 40"></div>
-        <div class="hint" style="align-self:end;padding-bottom:8px">${b.type==='retainer'?'Timmar utöver retainern visas som extra att fakturera. Outnyttjade timmar försvinner vid månadens slut.':'Visar tid kvar av månadens timmar.'}</div>
-        <div class="full"><details class="bsf"${exc?' open':''}><summary>Andra timmar vissa månader${exc?` (${exc})`:''}</summary><div class="bmon">${nextMonths.map(k=>`<label><span>${esc(C.fMk(k))}</span><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('month')} data-m="${k}" value="${b.months[k]??''}" placeholder="${b.hours||''}"${k===mk0?' aria-current="true"':''}></label>`).join('')}</div><span class="hint">Tomt betyder ${b.hours?fH(b.hours):'samma som ovan'}.</span></details></div></div>`;
+      body=`<div class="frm"><div><label class="lbl">Namn</label><input class="in" ${f('name')} value="${esc(b.name)}" placeholder="${b.type==='retainer'?'Retainer':'t.ex. Hållbarhetsrapporten'}"></div><div><label class="lbl">${b.type==='retainer'?'Timmar som ingår per månad':'Timmar per månad'}</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('hours')} value="${b.hours||''}" placeholder="t.ex. 40"></div>
+        <div class="full hint" style="margin-top:-4px">${b.type==='retainer'?'Timmar utöver retainern visas som extra att fakturera. Outnyttjade timmar försvinner vid månadens slut.':'Visar tid kvar av månadens timmar.'}</div>
+        <div class="full"><details class="bsf"${exc?' open':''}><summary>Andra timmar vissa månader${exc?` (${exc})`:''}</summary><div class="bmon">${nextMonths.map(k=>`<label><span>${esc(C.fMk(k))}</span><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('month')} data-m="${k}" value="${b.months[k]??''}" placeholder="${b.hours||''}"${k===mk0?' aria-current="true"':''}></label>`).join('')}</div><span class="hint">Tomt betyder ${b.hours?fH(b.hours):'samma som ovan'}.</span></details></div>
+        ${projPicker(b,i,f)}</div>`;
     }
     return `<div class="bud"><div class="budh"><select class="in" ${f('type')} aria-label="Typ av avtal">${types}</select><span class="sp"></span><button class="btn sm ghost" data-a="buddel" data-c="${n}" data-i="${i}" aria-label="Ta bort avtalet">${I.x}</button></div>${body}</div>`;
   };
   return `<label class="lbl">Avtal</label>${bs.map(row).join('')||'<p class="hint" style="margin:0 0 8px">Inget avtal: Klientdesk visar bara rapporterad tid.</p>'}
-    <div class="pdfrow">${hasMain?'':`<button class="btn sm" data-a="budadd" data-c="${n}" data-t="monthly">${I.plus} Timmar per månad</button><button class="btn sm" data-a="budadd" data-c="${n}" data-t="retainer">${I.plus} Retainer</button>`}<button class="btn sm" data-a="budadd" data-c="${n}" data-t="project">${I.plus} Projektbudget</button></div>`;
+    <div class="pdfrow"><button class="btn sm" data-a="budadd" data-c="${n}" data-t="monthly">${I.plus} Timmar per månad</button><button class="btn sm" data-a="budadd" data-c="${n}" data-t="retainer">${I.plus} Retainer</button><button class="btn sm" data-a="budadd" data-c="${n}" data-t="project">${I.plus} Projektbudget</button></div>
+    ${bs.length>1?'<p class="hint" style="margin:6px 0 0">Har kunden flera avtal, välj vilka projekt i Fortnox som hör till vilket. Det första avtalet visas överst på kundsidan och på Alla kunder.</p>':''}`;
 }
 function saveBudgets(c,bs){setClientCfg(c,{budgets:bs.map(b=>({id:b.id,type:b.type,name:b.name||'',hours:+b.hours||0,months:b.months||{},from:b.from||'',to:b.to||'',projects:b.projects||[]})),budget:0})}
 function clientSettingsBlock(){
@@ -3121,7 +3138,7 @@ document.addEventListener('change',e=>{
     saveSoon();return}
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
   if(t.dataset.bud){const c=cByName(t.dataset.c);if(!c)return;const bs=C.budgetsOf(c),b=bs[+t.dataset.i];if(!b)return;const k=t.dataset.bud,num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)&&x>0?x:0};
-    if(k==='type'){if(t.value!=='project'&&bs.some((x,j)=>j!==+t.dataset.i&&x.type!=='project')){toast('Kunden har redan ett månadsavtal. En kund kan ha ett månadsavtal och flera projektbudgetar.',true);render();return}b.type=t.value;if(b.type==='project'&&!b.from){const d=new Date();b.from=C.monthKey(d);b.to=C.monthKey(new Date(d.getFullYear(),d.getMonth()+5,1))}}
+    if(k==='type'){b.type=t.value;if(b.type==='project'&&!b.from){const d=new Date();b.from=C.monthKey(d);b.to=C.monthKey(new Date(d.getFullYear(),d.getMonth()+5,1))}}
     else if(k==='hours') b.hours=num(t.value);
     else if(k==='month'){if(t.value.trim()==='')delete b.months[t.dataset.m];else b.months[t.dataset.m]=+String(t.value).replace(',','.')||0}
     else if(k==='projects') b.projects=t.value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
