@@ -254,7 +254,8 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       const dir = mkdtempSync(path.join(tmpdir(), 'kalender-web-'));
       try {
         await load();
-        const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.filter(x => x.kind === 'extern').map(x => ({ date: x.date, title: x.title })), brief, where: 'job', plans: false, web: true });
+        const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.filter(x => x.kind === 'extern').map(x => ({ date: x.date, title: x.title })), brief, where: 'job', plans: false, web: true,
+          liked: C.likedExternal(ex.items), disliked: c.calNo });
         const res = await claude({ prompt, cwd: dir, env, tools: ['WebSearch', 'WebFetch'], disallowed: NO_FILES, turns: 50 });
         const { events, skipped } = C.parseCalJson(res.text, { today, origin: 'Claude' });
         skippedAll += skipped || 0; await take(events, 'web');

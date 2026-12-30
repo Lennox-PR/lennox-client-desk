@@ -250,7 +250,7 @@
   /* Instruktioner till Claude. mode: 'project' (i kundens Claude-projekt), 'api' (veckojobbet, webbsök) eller 'plans' (bifogade planeringsdokument). */
   const CAL_FORMAT = '```json\n[{"titel": "…", "datum": "ÅÅÅÅ-MM-DD", "slutdatum": "ÅÅÅÅ-MM-DD eller tom", "typ": "aktivitet | kampanj | planering | kund | extern", "undertyp": "rapport | beslut | temadag | event | statistik | övrigt (bara för extern)", "beskrivning": "en eller två meningar", "vinkel": "hur Lennox PR kan använda händelsen (för extern)", "kalla": "https://… (källa)", "sakerhet": "bekräftat | preliminärt"}]\n```\nSkriv på svenska. Använd ”preliminärt” när datumet inte är fastställt. Hitta inte på händelser eller datum – hellre färre och säkra.';
   /* where: 'project' (i kundens Claude-projekt) eller 'job' (veckojobbet). plans: planeringsfiler finns i mappen plans/. web: sök externa händelser. */
-  function calPrompt({ client, today, months = 12, existing = [], brief = '', where = 'project', plans = true, web = true }) {
+  function calPrompt({ client, today, months = 12, existing = [], brief = '', where = 'project', plans = true, web = true, liked = [], disliked = [] }) {
     const t = pYmd(today), to = ymd(new Date(t.getFullYear(), t.getMonth() + months, t.getDate()));
     const out = [where === 'project'
       ? `Du hjälper PR-byrån Lennox att fylla kalendern för ${client} i verktyget Klientdesk. Använd allt underlag i det här projektet (årsplaner, workshopanteckningar, mötesanteckningar, strategier) och sök på webben.`
@@ -261,6 +261,9 @@
     if (plans) tasks.push(`Kundens egna planerade aktiviteter och milstolpar ur underlaget: aktiviteter (pressutskick, utspel, event), kampanjperioder, planeringsmöten och workshops, och kundens egna händelser (rapportsläpp, stämmor, lanseringar). Bara sådant som har ett datum eller en tydlig vecka eller månad. Om bara vecka eller månad anges: välj första vardagen och skriv ”preliminärt”.`);
     if (web) tasks.push(`Externa händelser som är relevanta för kunden och som Lennox PR bör känna till eller kan nyhetshaka på: rapporter, index och statistik som publiceras, politiska beslut, budgetar och remisser, myndighetsbeslut, temadagar och temaveckor, branschevent och konferenser. Typ ”extern”. Titta bland annat i SCB:s publiceringskalender (scb.se/hitta-statistik/publiceringskalendern) för statistik som berör kunden, i riksdagens och regeringens kalendrar, hos berörda myndigheter, organisationer och branschföreningar, och i listor över temadagar. Varje extern händelse ska ha en källa (https-länk) och en kort vinkel: hur kunden eller Lennox kan använda den.`);
     tasks.forEach((x, i) => out.push(tasks.length > 1 ? `${i + 1}. ${x}` : x));
+    /* Lennox återkoppling: det som har markerats som inte relevant, och externa händelser som någon har valt att arbeta med. */
+    if (web && disliked.length) { out.push('', 'Lennox har markerat de här förslagen som inte relevanta för kunden. Föreslå inte liknande händelser, alltså samma slags händelse, ämne eller avsändare, om det inte finns ett tydligt skäl:'); for (const e of disliked.slice(-40)) out.push(`- ${String(e.title || e).slice(0, 160)}`); }
+    if (web && liked.length) { out.push('', 'De här externa händelserna har Lennox valt att arbeta med. Leta gärna efter fler av samma slag:'); for (const e of liked.slice(0, 30)) out.push(`- ${String(e.title || e).slice(0, 160)}`); }
     if (existing.length) { out.push('', 'Det här finns redan i kalendern (eller har valts bort) och ska inte komma med igen:'); for (const e of existing.slice(0, 200)) out.push(`- ${e.date} ${e.title}`); }
     out.push('', 'Svara bara med en JSON-lista i ett kodblock, ett objekt per händelse, utan annan text:', CAL_FORMAT);
     return out.join('\n');
@@ -377,6 +380,9 @@ Svara bara med underlaget.`;
      så länge den bygger på kundens sparade underlag (base) och ingen har ångrat eller avvisat den (briefSeen). */
   const textHash = s => { let h = 0x811c9dc5; for (const ch of String(s || '').trim()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
   const briefEntry = (c, e) => e && e.brief && e.id !== (c.briefSeen || '') && e.base === textHash(c.brief || '') ? e : null;
+  /* Externa händelser som Lennox har valt att arbeta med: lagt in själv eller gjort en uppgift av. */
+  const likedExternal = items => (items || []).filter(x => x.kind === 'extern' && x.status !== 'Borttagen' && (x.taskId || ['manuell', 'claude-projekt'].includes(fold(x.origin))))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30).map(x => ({ title: x.title }));
   const effectiveBrief = (c, e) => { const x = briefEntry(c, e); return x && x.auto ? x.brief : (c.brief || ''); };
   /* Ett underlag som skrivs automatiskt får inga länkar eller e-postadresser, så att ett dokument inte kan styra webbsökningen till en viss sida. */
   const cleanBrief = s => String(s || '').replace(/\bhttps?:\/\/\S+/gi, '').replace(/\bwww\.\S+/gi, '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
@@ -751,7 +757,7 @@ Svara bara med underlaget.`;
     pad, ymd, pYmd, today, addD, monday, isoWeek, weekKey, fD, fDM, fT, fLong, range, weekLabel, dueText, isLate, doneDate, byDue,
     monthKey, monthName, fH, workdayShare, fortnoxNumbers, timeSummary, timeLine, upcomingExternal,
     MEDIA_TYPES, MEDIA_COLUMNS, MEDIA_SELECT, mediaListName, mediaType, mediaFields, fromMediaFields, fNum, fReach, fKr, mediaSummary, mediaCard, cleanByline, clientOfAny, reachLookup, reachOwn, reachSet, ownerNames, ownerEmails, ownerText, andList, setOwners,
-    CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, parseCalJson, parseIcs, feedMatch,
+    CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
     REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures,
     fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
     INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,
