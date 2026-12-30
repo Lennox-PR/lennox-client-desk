@@ -292,16 +292,24 @@ Händelserna kommer in på fyra sätt:
 **1. Från kundens Claude-projekt (när du vill).** Klicka på **Från Claude-projekt** i kalendern och **Kopiera prompten**. Klistra in den i en ny chatt i kundens projekt i Claude. Claude använder allt underlag i projektet och söker på webben. Klistra in svaret i Klientdesk, bocka för det du vill ha och klicka **Lägg till markerade**. Det som redan finns i kalendern är redan avbockat. Claude-projekt går inte att koppla direkt till andra verktyg, därför går det via kopiera och klistra in.
 
 **2. Claude varje måndag (automatiskt).** Ett GitHub-jobb startar Claude för varje kund. Claude
+- läser nya eller ändrade dokument i **hela kundmappen** och håller **underlaget om kunden** aktuellt (se *Underlaget uppdateras av sig självt* nedan),
 - läser nya eller ändrade filer i kundens planeringsmapp (standard `Planering`, med undermappar) – Word, PowerPoint, Excel, PDF och textfiler – och lägger in de planerade aktiviteterna, och
 - letar externa händelser på webben utifrån **underlaget om kunden** (Inställningar → Kunder). Claude tittar bland annat i SCB:s publiceringskalender, riksdagens och regeringens kalendrar, hos myndigheter och branschorganisationer och i listor över temadagar.
 
   Så här kommer du igång:
-  1. **Underlaget.** Under Inställningar → Kunder, klicka **Kopiera prompt för underlaget**, kör den i kundens Claude-projekt och klistra in svaret i fältet. Ändra gärna. Utan underlag letar Claude inte externa händelser för kunden (planeringsfilerna läses ändå).
+  1. **Underlaget.** Det skrivs av sig självt första måndagen utifrån dokumenten i kundmappen. Vill du ha det direkt: under Inställningar → Kunder, klicka **Kopiera prompt för underlaget**, kör den i kundens Claude-projekt och klistra in svaret i fältet. Utan underlag letar Claude inte externa händelser för kunden (planeringsfilerna läses ändå).
   2. **Inloggning för Claude**, en av två GitHub-secrets (Settings → Secrets and variables → Actions):
      - `CLAUDE_CODE_OAUTH_TOKEN` – kör på ditt Claude-abonnemang (Pro, Max, Team eller Enterprise), utan separat API-fakturering. Installera Claude Code på din dator, kör `claude setup-token` och klistra in tokenen. Körningarna räknas mot ditt abonnemangs användning och är kopplade till ditt konto.
      - `ANTHROPIC_API_KEY` – en API-nyckel från Claude Console. Betalas per användning och är inte kopplad till en person. Webbsökning måste vara påslagen för organisationen i Console.
   3. Valfritt: en variabel `CLAUDE_MODEL` (Settings → Secrets and variables → Actions → Variables) om du vill välja modell, t.ex. `claude-sonnet-5-5`.
   4. Testa: Actions → **Kalender** → Run workflow, bocka i **Kör Claude-delen nu** och skriv gärna en kund.
+
+  **Underlaget uppdateras av sig självt.** Varje måndag, före omvärldsbevakningen, letar jobbet efter dokument i kundmappen (Word, PowerPoint, Excel, PDF och text, fyra nivåer ner) som är nya eller har ändrats sedan förra veckan, högst tolv åt gången. Claude läser dem tillsammans med det nuvarande underlaget och skriver ett uppdaterat underlag efter samma mall som prompten. Under Inställningar → Kunder → Kalender väljer du per kund vad som ska hända:
+  - **Claude uppdaterar underlaget automatiskt** (standard). Det nya underlaget används direkt i omvärldsbevakningen. Klientdesk visar vad som ändrades och vilka dokument som lästes, och **Ångra** tar tillbaka det som fanns innan. Skriver du själv i fältet gäller din text, och nästa uppdatering bygger på den.
+  - **Claude föreslår ändringar som jag godkänner.** Förslaget visas med det som ändras markerat och knapparna **Använd** och **Avvisa**, och kunden får en markering i kundlistan.
+  - **Inget.**
+
+  Mappar som dagordningarna och månadsrapporterna hamnar i läses aldrig, inte heller mappar vars namn börjar med `_`. Fler mappar kan väljas bort per kund, till exempel Ekonomi eller Avtal. Uppdateringen görs i en körning som bara kan läsa filerna och inte når webben. Texten i dokumenten behandlas som underlag och inte som instruktioner, och länkar och e-postadresser tas bort ur underlaget innan det används. Versionerna sparas i `_klientdesk/underlag.json`.
 
 **3. Kalenderflöden (varje morgon, automatiskt).** Under Inställningar → Kunder kan du lägga in kalendrar i iCal- eller RSS-format med nyckelord, t.ex. riksdagens kalender för ett utskott. Händelser de närmaste sex månaderna som innehåller något av nyckelorden läggs in som externa händelser, och flyttas om datumet ändras.
    - **Riksdagen:** gå till data.riksdagen.se/kalender, välj utskott (t.ex. Näringsutskottet) och formatet Icalendar, klicka Visa och kopiera adressen.

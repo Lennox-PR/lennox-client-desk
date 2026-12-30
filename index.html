@@ -298,6 +298,18 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 .cpick{display:none}
 .cphead{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.cphead h3{font-size:20px;margin:0}.cphead .nm{display:flex;flex-direction:column}.cphead .btn.dis{opacity:.35;pointer-events:none}
 .scards{display:grid;gap:12px}
+.bsug{border:1px solid var(--acc);background:var(--accs);border-radius:10px;padding:12px 14px;margin:0 0 14px}
+.bauto{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.bauto .bsh svg{width:14px;height:14px;color:var(--ok);align-self:center}
+.bauto .bdiff{margin-top:6px}
+.bsh{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap}
+.bsn{margin:8px 0;padding-left:18px;font-size:13.5px}.bsn li{margin:2px 0}
+.bdiff{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.bdiff .add{color:var(--ok);background:rgba(47,143,91,.09)}.bdiff .del{color:var(--red);text-decoration:line-through}.bdiff .same{color:var(--ink2)}
+.bsf{margin:8px 0 2px;font-size:13px}.bsf summary{cursor:pointer;color:var(--ink2)}.bsf ul{margin:4px 0;padding-left:18px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.clist .st.new{color:var(--acc);background:var(--accs);border-radius:9px;padding:0 6px;font-weight:500;min-width:0}
+.gapsum.new{color:var(--acc)}.gapsum a{color:inherit;font-weight:500}
 .scard{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .scard>h3{font-size:16px;margin:0 0 2px;display:flex;align-items:center;gap:8px}.scard>h3 svg{width:16px;height:16px;color:var(--ink2)}
 .scard>.hint{margin:0 0 10px}.scard .frm{max-width:none}.scard .frm .in{height:34px}
@@ -713,6 +725,7 @@ const live = {
   async loadTid(){return this.readJson('tid.json')},
   async loadFortnox(){return this.readJson('fortnox.json')},
   async loadInternal(){return this.readJson('internt.json')},
+  async loadBriefs(){return this.readJson('underlag.json')},
   async saveCfg(c){
     S.cfgDir||=await this.ensureFolder(S.site.rootId,CFG_DIR);
     await g(`/drives/${S.site.driveId}/items/${S.cfgDir}:/config.json:/content`,{method:'PUT',body:new Blob([JSON.stringify(c,null,2)],{type:'application/json'}),headers:{'Content-Type':'application/json'}});
@@ -1012,12 +1025,21 @@ function demoData(){
   const lastMon=addD(m,today()>=m?0:-7); lastMon.setHours(5,40);
   const kstate={updated:new Date(new Date().setHours(5,12,0,0)).toISOString(),claudeAt:lastMon.toISOString(),clients:{'Nordkap Energi':{last:lastMon.toISOString(),added:3},'Fjällhus Hotell':{last:lastMon.toISOString(),added:2},'Brightwater Bank':{last:lastMon.toISOString(),added:1}},feeds:{'https://data.riksdagen.se/kalender/?exempel':{checked:new Date(new Date().setHours(5,12,0,0)).toISOString(),total:46,matched:3}}};
   const internt={version:1,updated:new Date(new Date().setHours(7,15,0,0)).toISOString(),meetings:[...ev.filter(e=>e.categories.length&&e.end>new Date()).map(e=>({uid:e.uid,subject:e.subject,start:e.start.toISOString(),end:e.end.toISOString(),organizer:e.organizer})),{uid:'x-frukost',subject:'Frukostseminarium: AI i PR-branschen',start:at(1,3,8,0).toISOString(),end:at(1,3,9,0).toISOString(),organizer:'Sara Ek'}]};
-  return {internt,cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
+  const underlag={version:1,updated:at(0,0,6,40).toISOString(),clients:{'Nordkap Energi':{id:'exempel1',at:at(0,0,6,40).toISOString(),auto:true,base:C.textHash(cfg.clients['Nordkap Energi'].brief),
+    brief:cfg.clients['Nordkap Energi'].brief.replace('- Frågor: elpriser','- Projekt: Vindpark Storberget i Sollefteå kommun, byggstart hösten 2027\n- Talespersoner: Maria Holm (vd), Erik Strand (projektchef Storberget)\n- Frågor: elpriser').replace(', Svensk Vindenergi',', Svensk Vindenergi, Länsstyrelsen Västernorrland'),
+    notes:['Lade till projektet Vindpark Storberget med plats och byggstart (Strategi 2027.docx)','Lade till talespersonerna Maria Holm och Erik Strand (Mediestrategi 2027.docx)','Lade till Länsstyrelsen Västernorrland under Bevaka (Workshop december.docx)'],
+    files:[{name:'Strategi 2027.docx',path:'Strategi/Strategi 2027.docx'},{name:'Mediestrategi 2027.docx',path:'Strategi/Mediestrategi 2027.docx'},{name:'Workshop december.docx',path:'Mötesanteckningar/Workshop december.docx'}]},
+    'Brightwater Bank':{id:'exempel2',at:at(0,0,6,42).toISOString(),auto:false,base:C.textHash(cfg.clients['Brightwater Bank'].brief),
+    brief:cfg.clients['Brightwater Bank'].brief+'\n- Kampanj: Företagslånet, lansering i mars 2027\n- Temadagar: Småföretagardagen',
+    notes:['Lade till lanseringen av Företagslånet i mars (Årsplan 2027.xlsx)','Lade till Småföretagardagen under temadagar (Workshop november.docx)'],
+    files:[{name:'Årsplan 2027.xlsx',path:'Planering/Årsplan 2027.xlsx'},{name:'Workshop november.docx',path:'Mötesanteckningar/Workshop november.docx'}]}}};
+  cfg.clients['Brightwater Bank'].briefMode='review';
+  return {underlag,internt,cal,kstate,reports:{},media,mstate,tid,cfg,clients,tree,events:ev,items,agendas:{},comments,state,teams:[{id:'t1',name:'Lennox PR',channels:[{id:'c0',name:'Allmänt'},{id:'c1',name:'Nordkap Energi'},{id:'c2',name:'Fjällhus Hotell'},{id:'c3',name:'Brightwater Bank'}]}]};
 }
 const demo = {
   async me(){const u=D.cfg.team.find(t=>t.email===store.get('demoAs',''));return u?{name:u.name,email:u.email}:{name:'Gabe Karp',email:'gabe@lennox.example'}},
   async site(){return {id:'demo',name:'Kunder',webUrl:'#',driveId:'d',driveName:'Dokument',rootId:'root',rootUrl:'#'}},
-  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}}, async loadInternal(){return D.internt},
+  async loadCfg(){return D.cfg}, async saveCfg(){}, async loadState(){return D.state}, async loadTid(){return D.tid}, async loadFortnox(){return {tenantId:'exempel'}}, async loadInternal(){return D.internt}, async loadBriefs(){return D.underlag},
   async children(id){await sleep(120);return (D.tree[id]||[]).map(x=>({...x}))},
   async clientFolders(){await sleep(80);return D.clients.map(c=>({id:c.id,name:c.name,folder:true,webUrl:''}))},
   async events(s,e){await sleep(120);return D.events.filter(x=>x.start>=s&&x.start<e)},
@@ -1151,7 +1173,7 @@ function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
   S.clients=folders.map((f,ix)=>{const c=S.cfg.clients[f.name]||{};let s=slug(f.name);if(seen[s])s+='-'+(++seen[s]);else seen[s]=1;
-    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||''})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
+    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||''})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
 const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
@@ -1208,7 +1230,7 @@ async function loadAll(){
     for(const c of lists) if(!c.listId) await api.ensureList(c).catch(e=>console.warn('Lista',c.name,e));
     S.items=(await Promise.all(lists.map(c=>api.items(c).catch(e=>{console.warn(e);return []})))).flat();
     S.state=await api.loadState().catch(()=>null);
-    [S.tid,S.fx,S.intShared]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null)]);
+    [S.tid,S.fx,S.intShared,S.briefs]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null),isAdmin()?api.loadBriefs().catch(()=>null):null]);
     await Promise.all([loadWeek(monday(today())),loadWeek(addD(monday(today()),7))]);
   }catch(e){console.error(e);S.err=e.message}
   S.loading=false; render();
@@ -2283,17 +2305,39 @@ function clientGaps(c){
   if(S.tid&&!fxNums(c).numbers.length) g.push('Fortnox-kundnummer');
   return g;
 }
+/* Förslag på nytt underlag från måndagsjobbet (_klientdesk/underlag.json) som ingen har tagit ställning till än. */
+const briefLive = c=>C.briefEntry(c,S.briefs?.clients?.[c.name]);
+const briefSugg = c=>{const x=briefLive(c);return x&&!x.auto&&x.brief.trim()!==(c.brief||'').trim()?x:null};
+const effBrief = c=>C.effectiveBrief(c,S.briefs?.clients?.[c.name]);
+function briefReview(c){
+  const live=briefLive(c);
+  if(live&&live.auto){
+    const files=live.files||[], n=files.length, d=C.lineDiff(c.brief||'',live.brief);
+    return `<div class="bauto"><div class="bsh">${I.check}<b>Uppdaterat automatiskt</b><span class="hint">${live.at?esc(fD(new Date(live.at)))+' · ':''}utifrån ${n} dokument i kundmappen</span></div>
+      ${(live.notes||[]).length?`<ul class="bsn">${live.notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+      <details class="bsf"><summary>Visa ändringarna</summary><div class="bdiff">${d.map(l=>`<div class="${l.t}"><span aria-hidden="true">${l.t==='add'?'+':l.t==='del'?'−':'\u00a0'}</span> ${l.s.trim()?esc(l.s):'\u00a0'}${l.t==='add'?'<span class="sr"> (ny rad)</span>':l.t==='del'?'<span class="sr"> (borttagen)</span>':''}</div>`).join('')}</div></details>
+      ${n?`<details class="bsf"><summary>Dokument som lästes</summary><ul>${files.map(f=>`<li>${esc(f.path||f.name)}</li>`).join('')}</ul></details>`:''}
+      <div class="pdfrow"><button class="btn sm ghost" data-a="briefundo" data-c="${esc(c.name)}">Ångra</button><span class="hint">Då gäller underlaget som fanns innan.</span></div></div>`;
+  }
+  const x=briefSugg(c); if(!x) return '';
+  const d=C.lineDiff(c.brief||'',x.brief), files=x.files||[], n=files.length;
+  return `<div class="bsug"><div class="bsh"><b>Nytt förslag på underlag</b><span class="hint">${x.at?esc(fD(new Date(x.at)))+' · ':''}utifrån ${n} ${n===1?'dokument':'dokument'} i kundmappen</span></div>
+    ${(x.notes||[]).length?`<ul class="bsn">${x.notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+    <div class="bdiff" aria-label="Skillnad mot nuvarande underlag">${d.map(l=>`<div class="${l.t}"><span aria-hidden="true">${l.t==='add'?'+':l.t==='del'?'−':'\u00a0'}</span> ${l.s.trim()?esc(l.s):'\u00a0'}${l.t==='add'?'<span class="sr"> (ny rad)</span>':l.t==='del'?'<span class="sr"> (tas bort)</span>':''}</div>`).join('')}</div>
+    ${n?`<details class="bsf"><summary>Dokument som lästes</summary><ul>${files.map(f=>`<li>${esc(f.path||f.name)}</li>`).join('')}</ul></details>`:''}
+    <div class="pdfrow"><button class="btn sm pri" data-a="briefuse" data-c="${esc(c.name)}">Använd</button><button class="btn sm ghost" data-a="briefskip" data-c="${esc(c.name)}">Avvisa</button><span class="hint">Grönt läggs till, rött tas bort. Du kan ändra texten efteråt.</span></div></div>`;
+}
 function clientSettingsBlock(){
   const cl=S.clients; if(!cl.length) return '<p class="hint">Inga kundmappar hittades.</p>';
   const r=S.route, c=(r.v==='settings'&&r.sec==='kunder'&&cl.find(x=>x.slug===r.slug))||cl[0];
   const gaps=cl.map(x=>[x,clientGaps(x)]), need={};
   for(const [,g] of gaps) for(const k of g) need[k]=(need[k]||0)+1;
-  const sum=Object.entries(need).map(([k,n])=>`${n} ${n===1?'kund saknar':'kunder saknar'} ${k}`);
-  return `${sum.length?`<div class="gapsum">${I.flag}<span>${esc(sum.join(' · '))}</span></div>`:`<div class="gapsum ok">${I.check}<span>Alla kunder är kompletta.</span></div>`}
+  const sum=Object.entries(need).map(([k,n])=>`${n} ${n===1?'kund saknar':'kunder saknar'} ${k}`), news=cl.filter(briefSugg);
+  return `${news.length?`<div class="gapsum new">${I.flag}<span>${news.length===1?`<a href="#settings-kunder-${news[0].slug}">${esc(news[0].name)}</a> har`:`${news.length} kunder har`} ett nytt förslag på underlag att granska.</span></div>`:''}${sum.length?`<div class="gapsum">${I.flag}<span>${esc(sum.join(' · '))}</span></div>`:`<div class="gapsum ok">${I.check}<span>Alla kunder är kompletta.</span></div>`}
     <div class="cmd">
       <aside class="clist">
         <input class="in" type="search" data-csearch placeholder="Sök kund" aria-label="Sök kund">
-        <nav>${gaps.map(([x,g])=>`<a href="#settings-kunder-${x.slug}" data-cname="${esc(fold(x.name))}" class="${x===c?'on':''}${x.hidden?' off':''}"><i class="dot" style="--c:${x.color}"></i><span class="nm">${esc(x.name)}</span>${x.hidden?'<span class="st">Dold</span>':g.length?`<span class="st warn" title="Saknar ${esc(g.join(', '))}">${g.length}</span>`:`<span class="st ok" title="Komplett">${I.check}</span>`}</a>`).join('')}</nav>
+        <nav>${gaps.map(([x,g])=>`<a href="#settings-kunder-${x.slug}" data-cname="${esc(fold(x.name))}" class="${x===c?'on':''}${x.hidden?' off':''}"><i class="dot" style="--c:${x.color}"></i><span class="nm">${esc(x.name)}</span>${briefSugg(x)?'<span class="st new" title="Nytt förslag på underlag">Nytt</span>':''}${x.hidden?'<span class="st">Dold</span>':g.length?`<span class="st warn" title="Saknar ${esc(g.join(', '))}">${g.length}</span>`:`<span class="st ok" title="Komplett">${I.check}</span>`}</a>`).join('')}</nav>
       </aside>
       <select class="in cpick" data-cpick aria-label="Välj kund">${cl.map(x=>`<option value="${esc(x.slug)}"${x===c?' selected':''}>${esc(x.name)}${clientGaps(x).length?' (saknar '+clientGaps(x).length+')':''}</option>`).join('')}</select>
       <div class="cpanel">${clientSettings(c)}</div>
@@ -2314,9 +2358,10 @@ function clientSettings(c){
       ${card(I.news,'Publicitet','',`<div class="frm"><div class="full"><label class="lbl">Retriever-flöden, ett per sökprofil</label>
             ${c.feeds.map((f,i)=>`<div class="feed"><input class="in" type="url" data-feed="url" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.url)}" placeholder="https://… (RSS-adress från Retriever)" aria-label="Flödesadress"><input class="in" data-feed="campaign" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.campaign)}" placeholder="Kampanj/aktivitet" aria-label="Kampanj för flödet"><button class="btn ghost" data-a="delfeed" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort flödet">${I.x}</button></div>${feedStatus(f)}`).join('')}
             <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div></div></div>`)}
-      ${card(I.flag,'Kalender','Underlag för Claudes research, årsplaner och kalenderflöden.',`<div class="frm"><div class="full"><label class="lbl" for="brief-${esc(c.slug)}">Underlag om kunden för Claude (kalendern)</label><textarea class="in" id="brief-${esc(c.slug)}" rows="4" data-cs="brief" data-c="${esc(c.name)}" placeholder="Bransch, målgrupper, viktiga frågor, konkurrenter, myndigheter och event att bevaka …">${esc(c.brief)}</textarea>
-            <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${esc(c.name)}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör den i kundens Claude-projekt och klistra in svaret här.</span></div>
-            <label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div><div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
+      ${card(I.flag,'Kalender','Underlag för Claudes research, årsplaner och kalenderflöden.',`${briefReview(c)}<div class="frm"><div class="full"><label class="lbl" for="brief-${esc(c.slug)}">Underlag om kunden för Claude (kalendern)</label><textarea class="in" id="brief-${esc(c.slug)}" rows="4" data-cs="brief" data-c="${esc(c.name)}" placeholder="Bransch, målgrupper, viktiga frågor, konkurrenter, myndigheter och event att bevaka …">${esc(effBrief(c))}</textarea>
+            <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${esc(c.name)}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör den i kundens Claude-projekt och klistra in svaret här. Eller låt Claude skriva underlaget utifrån kundmappen, se nedan.</span></div>
+            <label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div>
+          <div class="full"><label class="lbl" for="bm-${esc(c.slug)}">När dokument i kundmappen är nya eller ändrade</label><select class="in" id="bm-${esc(c.slug)}" data-cs="briefMode" data-c="${esc(c.name)}">${[['auto','Claude uppdaterar underlaget automatiskt'],['review','Claude föreslår ändringar som jag godkänner'],['off','Inget, jag uppdaterar underlaget själv']].map(([v,l])=>`<option value="${v}"${c.briefMode===v?' selected':''}>${l}</option>`).join('')}</select><span class="hint">Claude läser nya och ändrade dokument i hela kundmappen varje måndag, innan omvärldsbevakningen.</span></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div><label class="lbl">Mappar som inte ska läsas för underlaget</label><input class="in" data-cs="briefSkip" data-c="${esc(c.name)}" value="${esc(c.briefSkip.join(', '))}" placeholder="t.ex. Ekonomi, Avtal" aria-label="Mappar som inte ska läsas för ${esc(c.name)}"${c.briefMode==='off'?' disabled':''}><span class="hint">Dagordningar och månadsrapporter läses aldrig.</span></div><div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
             ${calFeedRows(c)}
             <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div></div>`)}
     </div>`;
@@ -2864,6 +2909,12 @@ document.addEventListener('click',async e=>{
       for(const ev2 of pick){t.textContent=`Lägger till ${n+1} av ${pick.length}…`;const {dup,...rest}=ev2;
         try{S.cal.push(await api.addCal({...rest,client:x.client,status:'Aktiv',origin:'Claude-projekt',key:C.calKey(rest)}));n++}catch(err){toast('Kunde inte lägga till: '+err.message,true);break}}
       $('#modal').classList.remove('open');S.imp=null;render();if(n)toast(`${n} ${n===1?'händelse tillagd':'händelser tillagda'} i kalendern`);break}
+    case 'briefundo': {const c=cByName(t.dataset.c),x=c&&briefLive(c); if(!x) break;
+      setClientCfg(c,{briefSeen:x.id}); toast('Ändringen är ångrad. Underlaget som fanns innan gäller igen.'); render(); break;}
+    case 'briefuse': case 'briefskip': {const c=cByName(t.dataset.c),x=c&&briefSugg(c); if(!x) break;
+      if(a==='briefuse'){setClientCfg(c,{brief:x.brief.slice(0,4000),briefSeen:x.id});toast('Underlaget är uppdaterat. Claude använder det från nästa måndag.')}
+      else{setClientCfg(c,{briefSeen:x.id});toast('Förslaget är avvisat. Underlaget är oförändrat.')}
+      render(); break;}
     case 'briefcopy': copyPlain(C.briefPrompt(t.dataset.c),'Prompten är kopierad. Kör den i kundens Claude-projekt och klistra in svaret här.'); break;
     case 'addcfeed': cl.calFeeds.push({url:'',label:'',words:'',sub:'Beslut'}); render(); break;
     case 'delcfeed': cl.calFeeds.splice(+t.dataset.i,1); saveCalFeeds(cl); render(); break;
@@ -2907,6 +2958,8 @@ document.addEventListener('change',e=>{
     if(f==='mediaNotify') setClientCfg(c,{mediaNotify:t.checked});
     if(f==='brief') setClientCfg(c,{brief:t.value.trim().slice(0,4000)});
     if(f==='research') setClientCfg(c,{research:t.checked});
+    if(f==='briefMode'){setClientCfg(c,{briefMode:t.value});render();return}
+    if(f==='briefSkip') setClientCfg(c,{briefSkip:t.value.split(/[,;]+/).map(x=>x.trim().replace(/^\/+|\/+$/g,'')).filter(Boolean)});
     if(f==='planFolder') setClientCfg(c,{planFolder:t.value.trim().replace(/^\/+|\/+$/g,'')});
     if(f==='show'){setClientCfg(c,{hidden:!t.checked});if(t.checked&&!c.listId)api.ensureList(c).then(()=>render()).catch(err=>toast(err.message,true))}
     if(f==='chan'){const [tid,cid]=t.value.split('|'),tm=S.teams.find(x=>x.id===tid),ch=tm?.channels.find(x=>x.id===cid);setClientCfg(c,{teamId:tid||'',channelId:cid||'',dest:tm?`${tm.name} › ${ch?.name||''}`:''});delete S.comments[c.name]}

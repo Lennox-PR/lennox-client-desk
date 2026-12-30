@@ -4,11 +4,14 @@
 //     Matchande händelser läggs in som externa händelser. Det här görs varje körning.
 //  2. På måndagar (eller när jobbet körs för hand med ”Kör Claude nu”) startar jobbet Claude Code för varje kund:
 //     Claude läser nya eller ändrade filer i kundens planeringsmapp (årsplaner, workshopanteckningar) och letar
-//     externa händelser på webben utifrån underlaget om kunden. Kräver CLAUDE_CODE_OAUTH_TOKEN (ditt Claude-konto)
+//     externa händelser på webben utifrån underlaget om kunden. Claude läser också nya eller ändrade dokument i hela
+//     kundmappen och skriver ett uppdaterat underlag (_klientdesk/underlag.json). Det används direkt, eller först när en
+//     administratör har godkänt det, beroende på inställningen för kunden. Det går att ångra i Klientdesk. Kräver CLAUDE_CODE_OAUTH_TOKEN (ditt Claude-konto)
 //     eller ANTHROPIC_API_KEY (API-nyckel) som GitHub-secret.
 // Allt hamnar i SharePoint-listan ”Kalender – Kund” med status ”Ny”. Det som någon har tagit bort i Klientdesk
 // kommer inte tillbaka. Loggen innehåller bara antal, aldrig kundnamn eller rubriker.
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -57,7 +60,8 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   let clients = mergeClients(folders, cfg.clients).filter(c => !c.hidden);
   if (env.KUND) clients = clients.filter(c => C.fold(c.name).includes(C.fold(env.KUND)));
   const state = (await sp.readJson('kalender-state.json').catch(() => null)) || { version: 1 };
-  state.clients ||= {}; state.feeds ||= {}; state.files ||= {};
+  state.clients ||= {}; state.feeds ||= {}; state.files ||= {}; state.briefFiles ||= {};
+  let briefs = null, briefsDirty = false; // nya versioner av underlaget, läses först när Claude körs
   const t = now(), today = C.ymd(t), horizon = C.ymd(C.addD(t, FEED_DAYS));
   const auth = !!(env.CLAUDE_CODE_OAUTH_TOKEN || env.ANTHROPIC_API_KEY);
   const forced = /^(1|true|ja)$/i.test(env.CLAUDE || '');
@@ -85,6 +89,20 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
     await walk(base.id, 0);
     return out.sort((a, b) => String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime)));
   }
+  /* Alla dokument i kundmappen (högst fyra nivåer ner), utom i mappar som Klientdesk själv skriver i och mappar som har valts bort. */
+  async function clientDocs(c, skips) {
+    const out = []; let folders = 0;
+    const walk = async (id, rel, depth) => {
+      if (++folders > 150) return;
+      for (const k of await gAll(`/drives/${sp.drive.id}/items/${id}/children?$select=id,name,file,folder,size,lastModifiedDateTime&$top=200`)) {
+        const p = rel ? `${rel}/${k.name}` : k.name;
+        if (k.folder) { if (depth < 4 && !k.name.startsWith('_') && !C.briefSkip(p, skips)) await walk(k.id, p, depth + 1); }
+        else if (k.file && (OFFICE.test(k.name) || PDF.test(k.name) || TXT.test(k.name)) && (k.size || 0) <= 25e6 && !k.name.startsWith('~$')) out.push({ ...k, path: p });
+      }
+    };
+    await walk(c.id, '', 0);
+    return out.sort((a, b) => String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime)));
+  }
   /* Word, PowerPoint och Excel hämtas som PDF (SharePoint konverterar), så att Claude kan läsa dem. */
   async function download(f) {
     const r = await g(`/drives/${sp.drive.id}/items/${f.id}/content${OFFICE.test(f.name) ? '?format=pdf' : ''}`, { json: false });
@@ -95,7 +113,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   for (const c of clients) {
     idx++;
     const feeds = (c.calFeeds || []).filter(f => /^https?:\/\//i.test(f.url || ''));
-    const web = !!(c.research && String(c.brief || '').trim());
+    let brief = c.brief || '', web = !!(c.research && brief.trim());
     if (!feeds.length && !useClaude) continue;
     let ex = null;
     const load = async () => {
@@ -147,9 +165,54 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       } catch (e) { errors++; st.error = String(e.message).slice(0, 200); log(`Kund ${idx}: ett kalenderflöde kunde inte läsas (${st.error}).`); }
     }
 
-    /* 2. Claude: planeringsfiler och omvärldsbevakning */
+    /* 2. Claude: underlaget, planeringsfiler och omvärldsbevakning */
     if (!useClaude) continue;
     const cst = state.clients[c.name] ||= {};
+
+    /* 2a. Uppdaterat underlag. Bara filverktyg och ingen webb. */
+    briefs ||= (await sp.readJson('underlag.json').catch(() => null)) || { version: 1, clients: {} };
+    briefs.clients ||= {};
+    if (c.briefMode !== 'off') {
+      let docs = [];
+      const skips = [c.agendaFolder || cfg.agendaFolder || 'Dagordningar', cfg.reportFolder || 'Rapporter', ...c.briefSkip];
+      try { docs = await clientDocs(c, skips); } catch (e) { errors++; log(`Kund ${idx}: kundmappen kunde inte läsas för underlaget (${e.message}).`); }
+      const fresh = docs.filter(f => state.briefFiles[f.id] !== f.lastModifiedDateTime).slice(0, 12);
+      if (fresh.length) {
+        const dir = mkdtempSync(path.join(tmpdir(), 'kalender-brief-'));
+        try {
+          mkdirSync(path.join(dir, 'filer'));
+          const got = [];
+          for (const f of fresh) {
+            try {
+              const d = await download(f), dirPart = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
+              const file = safeName((dirPart ? dirPart.replace(/\//g, ' - ') + ' - ' : '') + d.name);
+              writeFileSync(path.join(dir, 'filer', file), d.buf); got.push({ f, file });
+            } catch (e) { errors++; log(`Kund ${idx}: ett dokument kunde inte hämtas (${e.message}).`); }
+          }
+          if (got.length) {
+            // Den senaste versionen som fortfarande gäller (eller väntar på godkännande) byggs vidare på, så att inget försvinner.
+            const pending = C.briefEntry(c, briefs.clients[c.name]);
+            const baseText = pending ? pending.brief : c.brief;
+            const prompt = C.briefUpdatePrompt({ client: c.name, brief: baseText, files: got.map(x => ({ file: x.file, path: x.f.path, modified: x.f.lastModifiedDateTime })) });
+            const res = await claude({ prompt, cwd: dir, env, tools: ['Read', 'Glob'], disallowed: NO_WEB, turns: 25 });
+            const r = C.parseBriefJson(res.text); r.brief = C.cleanBrief(r.brief);
+            if (r.changed && r.brief && r.brief.trim() !== String(baseText || '').trim()) {
+              const at = new Date().toISOString(), seenPath = new Set();
+              const filesUsed = [...(pending?.files || []), ...got.map(x => ({ name: x.f.name, path: x.f.path }))].reverse().filter(x => !seenPath.has(x.path) && seenPath.add(x.path)).reverse().slice(-20);
+              briefs.clients[c.name] = { id: createHash('sha1').update(c.name + at + r.brief).digest('hex').slice(0, 12), at, auto: c.briefMode === 'auto', brief: r.brief,
+                notes: [...(pending?.notes || []), ...r.notes].slice(-12), files: filesUsed, base: C.textHash(c.brief || '') };
+              briefsDirty = true;
+            }
+            for (const x of got) state.briefFiles[x.f.id] = x.f.lastModifiedDateTime;
+            cst.briefAt = new Date().toISOString();
+            log(`Kund ${idx}: Claude läste ${got.length} ${got.length === 1 ? 'nytt eller ändrat dokument' : 'nya eller ändrade dokument'} i kundmappen och ${!r.changed ? 'underlaget behöver inte ändras' : c.briefMode === 'auto' ? 'uppdaterade underlaget' : 'föreslår ett nytt underlag'}.`);
+          }
+        } catch (e) { errors++; log(`Kund ${idx}: Claude kunde inte föreslå ett nytt underlag (${String(e.message).slice(0, 200)}).`); }
+        finally { rmSync(dir, { recursive: true, force: true }); }
+      }
+    }
+    brief = C.effectiveBrief(c, briefs.clients[c.name]); web = !!(c.research && brief.trim());
+
     let files = [];
     try { files = await planFiles(c, c.planFolder || cfg.planFolder || 'Planering'); }
     catch (e) { errors++; log(`Kund ${idx}: planeringsmappen kunde inte läsas (${e.message}).`); }
@@ -177,7 +240,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
         }
         if (read.length) {
           await load();
-          const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.map(x => ({ date: x.date, title: x.title })), brief: c.brief, where: 'job', plans: true, web: false });
+          const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.map(x => ({ date: x.date, title: x.title })), brief, where: 'job', plans: true, web: false });
           const res = await claude({ prompt, cwd: dir, env, tools: ['Read', 'Glob'], disallowed: NO_WEB, turns: 25 });
           const { events, skipped } = C.parseCalJson(res.text, { today, origin: 'Claude' });
           skippedAll += skipped || 0; await take(events, 'plans');
@@ -191,7 +254,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       const dir = mkdtempSync(path.join(tmpdir(), 'kalender-web-'));
       try {
         await load();
-        const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.filter(x => x.kind === 'extern').map(x => ({ date: x.date, title: x.title })), brief: c.brief, where: 'job', plans: false, web: true });
+        const prompt = C.calPrompt({ client: c.name, today, existing: ex.items.filter(x => x.kind === 'extern').map(x => ({ date: x.date, title: x.title })), brief, where: 'job', plans: false, web: true });
         const res = await claude({ prompt, cwd: dir, env, tools: ['WebSearch', 'WebFetch'], disallowed: NO_FILES, turns: 50 });
         const { events, skipped } = C.parseCalJson(res.text, { today, origin: 'Claude' });
         skippedAll += skipped || 0; await take(events, 'web');
@@ -203,6 +266,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
     if (failed) cst.error = failed; else delete cst.error;
     if (done.length) log(`Kund ${idx}: Claude ${done.join(' och ')} och lade till ${n} ${n === 1 ? 'händelse' : 'händelser'}${dup ? ` (${dup} fanns redan)` : ''}${skippedAll ? `, ${skippedAll} saknade giltigt datum` : ''}.`);
   }
+  if (briefsDirty) { briefs.updated = new Date().toISOString(); await sp.writeJson('underlag.json', briefs); }
   if (useClaude) state.claudeAt = t.toISOString();
   state.updated = new Date().toISOString();
   await sp.writeJson('kalender-state.json', state);
