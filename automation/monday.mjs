@@ -134,7 +134,7 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
     if (!ev.length && !its.some(i => i.status !== 'Klar') && !C.upcomingExternal(cal[c.name], week).length) { run.clients[c.name] = { posted: false, skipped: 'inget att rapportera' }; continue; }
     const desk = CD.appUrl ? CD.appUrl.replace(/#.*$/, '') + '#c-' + c.slug : '';
     const model = C.updateModel({ client: c, week, events: ev, items: its, agendas, intro: cfg.intro, outro: cfg.outro, links: { list: c.listUrl, desk, folder: c.webUrl }, now: day,
-      time: tid ? C.timeSummary(tid, C.fortnoxNumbers(c, tid).numbers, c.budget, day) : null, cal: cal[c.name] });
+      time: tid ? C.timeSummary(tid, C.fortnoxNumbers(c, tid).numbers, c, day) : null, cal: cal[c.name] });
     if (dry) { run.clients[c.name] = { posted: false, dryRun: true }; continue; }
     try {
       const r = await fetch(c.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(C.webhookPayload(C.updateCard(model))) });

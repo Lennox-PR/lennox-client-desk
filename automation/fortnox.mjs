@@ -77,14 +77,17 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
   const old = (await sp.readJson('tid.json').catch(() => null)) || {};
   const months = {}, customers = {}, internal = new Set();
   for (const c of old.customers || []) if (c && c.number != null) { customers[String(c.number)] = c.name || ''; if (c.internal) internal.add(String(c.number)); }
-  for (const [k, v] of Object.entries(old.months || {})) if (k >= keyOf(1 - KEEP) && k < keyOf(-1) && v && v.customers) months[k] = v;
+  // Månader som sparades innan Klientdesk läste projekten (pv saknas) hämtas om en gång.
+  for (const [k, v] of Object.entries(old.months || {})) if (k >= keyOf(1 - KEEP) && k < keyOf(-1) && v && v.customers && v.pv === 1) months[k] = v;
+  const projects = {};
+  for (const p of old.projects || []) if (p && p.number != null) projects[String(p.number)] = { name: p.name || '', customer: p.customer || '' };
   const offs = [-1, 0];
   for (let off = -2; off > -KEEP; off--) if (!months[keyOf(off)]) offs.unshift(off);
   let count = 0, skipped = 0;
   for (const off of offs) {
     const a = new Date(t.getFullYear(), t.getMonth() + off, 1), b = new Date(t.getFullYear(), t.getMonth() + off + 1, 0);
     const regs = await registrations(C.ymd(a), C.ymd(b));
-    const m = months[C.monthKey(a)] = { customers: {}, other: { hours: 0 } };
+    const m = months[C.monthKey(a)] = { pv: 1, customers: {}, other: { hours: 0 } };
     for (const r of regs) {
       if ((r.registrationCode?.type || 'WORK') !== 'WORK') { skipped++; continue; }
       count++;
@@ -97,17 +100,25 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
       const c = m.customers[num] ||= { name: r.customer.name || '', hours: 0, charge: 0, users: {} };
       const u = c.users[user] ||= { hours: 0, charge: 0 };
       c.hours += h; c.charge += ch; u.hours += h; u.charge += ch;
+      // Projekt i Fortnox, så att tid på ett projekt kan räknas mot en projektbudget i Klientdesk.
+      const pj = r.project || {}, pno = String(pj.number ?? pj.id ?? r.projectNumber ?? r.projectId ?? '').trim();
+      if (pno) {
+        const p = (c.projects ||= {})[pno] ||= { hours: 0, charge: 0 };
+        p.hours += h; p.charge += ch;
+        projects[pno] = { name: pj.description || pj.name || r.projectDescription || projects[pno]?.name || '', customer: num };
+      }
     }
-    for (const c of Object.values(m.customers)) { c.hours = r2(c.hours); c.charge = r2(c.charge); for (const u of Object.values(c.users)) { u.hours = r2(u.hours); u.charge = r2(u.charge); } }
+    for (const c of Object.values(m.customers)) { c.hours = r2(c.hours); c.charge = r2(c.charge); for (const u of Object.values(c.users)) { u.hours = r2(u.hours); u.charge = r2(u.charge); } for (const p of Object.values(c.projects || {})) { p.hours = r2(p.hours); p.charge = r2(p.charge); } }
     m.other.hours = r2(m.other.hours);
   }
   const tid = {
     version: 1, source: 'fortnox', updated: new Date().toISOString(),
     months: Object.fromEntries(Object.entries(months).sort(([a], [b]) => a.localeCompare(b))),
     customers: Object.entries(customers).map(([number, name]) => ({ number, name, ...(internal.has(number) ? { internal: true } : {}) })).sort((a, b) => a.name.localeCompare(b.name, 'sv')),
+    projects: Object.entries(projects).map(([number, p]) => ({ number, name: p.name, customer: p.customer })).sort((a, b) => a.number.localeCompare(b.number, 'sv', { numeric: true })),
   };
   await sp.writeJson('tid.json', tid);
-  log(`${count} tidrapporter (${skipped} frånvaro/övrigt hoppades över) på ${tid.customers.length} kunder sparade. ${offs.length} ${offs.length === 1 ? 'månad hämtades' : 'månader hämtades'}, ${Object.keys(tid.months).length} finns sparade.`);
+  log(`${count} tidrapporter (${skipped} frånvaro/övrigt hoppades över) på ${tid.customers.length} kunder och ${tid.projects.length} projekt sparade. ${offs.length} ${offs.length === 1 ? 'månad hämtades' : 'månader hämtades'}, ${Object.keys(tid.months).length} finns sparade.`);
   return { count, customers: tid.customers.length };
 }
 

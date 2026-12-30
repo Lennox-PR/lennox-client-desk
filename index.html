@@ -374,6 +374,11 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 :root[data-theme=dark] .ty.Print{background:#3a3226;color:#e3c48e}:root[data-theme=dark] .ty.Radio,:root[data-theme=dark] .ty.TV,:root[data-theme=dark] .ty.Podd{background:#1f3530;color:#8fd6c4}
 .feed{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(165px,1fr) auto;gap:8px;margin-bottom:8px}
 .chks{display:grid;gap:6px;justify-items:start}
+.och.dis{opacity:.45;cursor:not-allowed}
+.bud{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--bg)}.budh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.budh select{max-width:240px;height:34px}
+.bmon{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px 8px;margin:8px 0 4px}.bmon label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:2px}.bmon .in{height:32px}
+.tprojs{margin:12px 0 4px;border-top:1px solid var(--line2);padding-top:10px;display:grid;gap:10px}.tph{display:flex;align-items:baseline;gap:8px}.tph .nm{font-weight:500}.tph b{margin-left:auto;font-size:13.5px}.tph b.over{color:var(--red)}.tph b.ahead{color:var(--amb)}
+.tproj .tbar{position:relative}.tproj .tbar u{position:absolute;top:-2px;bottom:-2px;left:var(--p);width:2px;background:var(--ink2);border-radius:1px}
 .nh{padding:10px 12px;border-bottom:1px solid var(--line2)}.nh:last-child{border-bottom:0}.nhm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
 .nht{font-weight:500;color:var(--ink);text-decoration:none;display:inline-flex;gap:6px;align-items:center}.nht:hover{text-decoration:underline}.nht svg{width:12px;height:12px;color:var(--ink3)}
 .nh p{margin:4px 0}.nh .nha{font-size:13.5px}.nh .pdfrow{margin-top:6px}
@@ -1047,6 +1052,15 @@ function demoData(){
     notes:['Lade till lanseringen av Företagslånet i mars (Årsplan 2027.xlsx)','Lade till Småföretagardagen under temadagar (Workshop november.docx)'],
     files:[{name:'Årsplan 2027.xlsx',path:'Planering/Årsplan 2027.xlsx'},{name:'Workshop november.docx',path:'Mötesanteckningar/Workshop november.docx'}]}}};
   cfg.clients['Brightwater Bank'].briefMode='review';
+  // Avtal: Nordkap har retainer plus ett projekt i Fortnox, Fjällhus timmar per månad med ett undantag, Stadsodling en projektbudget för all tid.
+  const addProj=(mk,num,pp)=>{const x=tid.months[mk]?.customers?.[num];if(x)x.projects=pp};
+  addProj(C.monthKey(today()),'1001',{'201':{hours:hr(7),charge:hr(7)},'202':{hours:hr(2.5),charge:hr(2.5)}});
+  addProj(C.monthKey(pm),'1001',{'201':{hours:12,charge:12},'202':{hours:4,charge:4}});
+  tid.projects=[{number:'201',name:'Vindpark Storberget, kommunikation',customer:'1001'},{number:'202',name:'Vindpark Storberget, samråd',customer:'1001'},{number:'203',name:'Årsredovisning',customer:'1001'}];
+  const mkOff=o=>C.monthKey(new Date(today().getFullYear(),today().getMonth()+o,1));
+  cfg.clients['Nordkap Energi'].budgets=[{id:'r1',type:'retainer',hours:20},{id:'p1',type:'project',name:'Vindpark Storberget',hours:120,from:mkOff(-1),to:mkOff(3),projects:['201','202']}];
+  cfg.clients['Fjällhus Hotell'].budgets=[{id:'m1',type:'monthly',hours:20,months:{[mkOff(1)]:35}}];
+  cfg.clients['Stadsodling'].budgets=[{id:'p2',type:'project',name:'Skördefesten',hours:40,from:mkOff(-1),to:mkOff(1)}];
   const hAgo=h=>new Date(Date.now()-h*36e5).toISOString(), dAgo=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10);
   const nyhetshak={version:1,updated:hAgo(2),clients:{
     'Nordkap Energi':{items:[
@@ -1197,7 +1211,7 @@ function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
   S.clients=folders.map((f,ix)=>{const c=S.cfg.clients[f.name]||{};let s=slug(f.name);if(seen[s])s+='-'+(++seen[s]);else seen[s]=1;
-    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
+    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,budgets:Array.isArray(c.budgets)?c.budgets:undefined,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
 const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
@@ -1208,15 +1222,18 @@ function setClientCfg(c,patch){Object.assign(c,patch);if(c.internal)S.cfg.intern
 const clientOf = m=>C.clientOf(m,S.clients,S.cfg.meetingMap);
 const run = m=>S.state?.runs?.[weekKey(m)]||null;
 const fxNums = c=>c.internal?{numbers:c.fortnox.length?c.fortnox:(S.tid?.customers||[]).filter(x=>x.internal).map(x=>String(x.number)),auto:!c.fortnox.length}:C.fortnoxNumbers(c,S.tid);
-const tm = (c,at)=>S.tid?C.timeSummary(S.tid,fxNums(c).numbers,c.budget,at):null;
+const tm = (c,at)=>S.tid?C.timeSummary(S.tid,fxNums(c).numbers,c,at):null;
 const fortnoxAuthUrl = ()=>{const base=(CD.appUrl||location.origin+location.pathname).replace(/#.*$/,'').replace(/[^/]*$/,'');return `https://apps.fortnox.se/oauth-v1/auth?client_id=${encodeURIComponent(fxClientId())}&redirect_uri=${encodeURIComponent(base+'fortnox.html')}&scope=${encodeURIComponent('timereporting companyinformation')}&state=klientdesk&access_type=offline&response_type=code&account_type=service`};
 const pct = (a,b)=>Math.max(0,Math.min(100,b?a/b*100:0)).toFixed(1)+'%';
 function timeCell(c){
   if(!S.tid) return '<span class="hint">–</span>';
   if(!fxNums(c).numbers.length) return '<span class="hint">Inte kopplad</span>';
   const t=tm(c);
+  const pr=t.projects.find(p=>p.active&&p.budget);
+  if(!t.budget&&pr) return `<span class="tcell" title="${esc(pr.name)}"><b class="${pr.status}">${pr.left<0?fH(-pr.left)+' över':fH(pr.left)+' kvar'}</b><span class="tbar"><i class="${pr.status}" style="--w:${pct(pr.used,pr.budget)}"></i></span></span>`;
   if(!t.budget) return `<span class="tcell"><b>${fH(t.hours)}</b><span class="hint">rapporterat</span></span>`;
-  return `<span class="tcell"><b class="${t.status}">${t.left<0?fH(-t.left)+' över':fH(t.left)+' kvar'}</b><span class="tbar"><i class="${t.status}" style="--w:${pct(t.hours,t.budget)}"></i></span></span>`;
+  if(t.retainer) return `<span class="tcell" title="Retainer"><b class="${t.extra?'over':t.status}">${t.extra?fH(t.extra)+' extra':fH(Math.max(0,t.left))+' kvar'}</b><span class="tbar"><i class="${t.extra?'over':t.status}" style="--w:${pct(t.mainHours,t.budget)}"></i></span></span>`;
+  return `<span class="tcell"><b class="${t.status}">${t.left<0?fH(-t.left)+' över':fH(t.left)+' kvar'}</b><span class="tbar"><i class="${t.status}" style="--w:${pct(t.mainHours,t.budget)}"></i></span></span>`;
 }
 function reportBtn(c){
   const nums=fxNums(c).numbers;
@@ -1228,11 +1245,17 @@ function timeBlock(c){
   const f=fxNums(c);
   if(!f.numbers.length) return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="empty">${c.internal?'Välj kundnumret för intern tid i Fortnox':'Koppla kunden till ett Fortnox-kundnummer'} i <a class="lnk" href="#settings">Inställningar</a>.</div></div>`;
   const t=tm(c), max=Math.max(1,...t.users.map(u=>u.hours)), upd=new Date(S.tid.updated);
-  const big=t.budget?(t.left<0?`<b class="over">${fH(-t.left)}</b><span>över budget på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av ${fH(t.budget)}</span>`):`<b>${fH(t.hours)}</b><span>rapporterat i ${mn}</span>`;
-  const sub=[t.budget?`${fH(t.hours)} rapporterat`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.budget?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
+  const big=t.budget?(t.retainer?(t.extra?`<b class="over">${fH(t.extra)}</b><span>extra att fakturera utöver retainern på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av retainerns ${fH(t.budget)}</span>`)
+    :t.left<0?`<b class="over">${fH(-t.left)}</b><span>över budget på ${fH(t.budget)}</span>`:`<b class="${t.status}">${fH(t.left)}</b><span>kvar av ${fH(t.budget)}</span>`):`<b>${fH(t.hours)}</b><span>rapporterat i ${mn}</span>`;
+  const onProj=t.hours-t.mainHours;
+  const sub=[t.budget?`${fH(t.mainHours)} rapporterat${onProj>.05?` och ${fH(onProj)} på projekt`:''}`:'',t.charge&&Math.abs(t.charge-t.hours)>.05?`${fH(t.charge)} debiterbart`:'',t.exception?`${fH(t.budget)} gäller för ${mn}`:'',t.budget&&!t.extra?`${{ok:'I takt',ahead:'Före plan',over:'Över budget'}[t.status]}, förväntat ${fH(t.pace)} hittills`:''].filter(Boolean).join(' · ');
+  const projs=t.projects.filter(p=>p.budget&&!p.ended||p.active).map(p=>`<div class="tproj"><div class="tph"><span class="nm">${esc(p.name)}</span><span class="hint">${esc(C.budgetPeriod(p))}</span><b class="${p.status}">${p.left<0?fH(-p.left)+' över':fH(p.left)+' kvar'}</b></div>
+      <div class="tbar"><i class="${p.status}" style="--w:${pct(p.used,p.budget)}"></i>${p.elapsed!=null?`<u style="--p:${(Math.min(1,p.elapsed)*100).toFixed(1)}%" title="Så här långt har perioden gått"></u>`:''}</div>
+      <p class="tsub">${fH(p.used)} av ${fH(p.budget)}${p.monthUsed?` · ${fH(p.monthUsed)} i ${mn}`:''}${p.forecast!=null?` · i den här takten ${fH(p.forecast)} vid slutet${p.forecast>p.budget*1.05?`, <span class="late">${fH(p.forecast-p.budget)} över</span>`:''}`:''}${!p.active&&!p.ended?' · har inte börjat':''}</p></div>`).join('');
   return `<div class="blk"><h3>Tid i ${mn}${reportBtn(c)}</h3><div class="tbig">${big}</div>
-    ${t.budget?`<div class="tbar big"><i class="${t.status}" style="--w:${pct(t.hours,t.budget)}"></i><u style="--p:${pct(t.pace,t.budget)}" title="Förväntat hittills: ${fH(t.pace)}"></u></div>`:''}
+    ${t.budget?`<div class="tbar big"><i class="${t.extra?'over':t.status}" style="--w:${pct(t.mainHours,t.budget)}"></i><u style="--p:${pct(t.pace,t.budget)}" title="Förväntat hittills: ${fH(t.pace)}"></u></div>`:''}
     ${sub?`<p class="tsub">${sub}</p>`:''}
+    ${projs?`<div class="tprojs">${projs}</div>`:''}
     ${t.users.map(u=>`<div class="tp">${av(u.name)}<span class="nm">${esc(u.name)}</span><span class="tbar"><i style="--w:${pct(u.hours,max)};background:var(--ink3)"></i></span><span class="h">${fH(u.hours)}</span></div>`).join('')||'<div class="empty">Ingen tid rapporterad än den här månaden.</div>'}
     <p class="tfoot">Från Fortnox${f.auto?(c.internal?' (interna kunder)':' (kopplad på namnet)'):''} · uppdaterad ${esc(fD(upd))} ${fT(upd)} · ${cap(t.prevMonth)}: ${fH(t.prevHours)}</p></div>`;
 }
@@ -2397,6 +2420,33 @@ function briefStatus(c){
   if(live&&live.auto) return `Underlaget uppdaterades automatiskt ${live.at?esc(fD(new Date(live.at))):''}`;
   return effBrief(c)?'Underlag om kunden':'Inget underlag än';
 }
+/* Avtal om timmar per kund (se budgetsOf i core.js). Sparas som budgets i kundens inställningar. */
+function budgetEditor(c){
+  const bs=C.budgetsOf(c), n=esc(c.name), hasMain=bs.some(b=>b.type!=='project'), mk0=C.monthKey(new Date());
+  const nextMonths=Array.from({length:12},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+i-1);return C.monthKey(d)});
+  const fxProj=(S.tid?.projects||[]).filter(p=>fxNums(c).numbers.includes(String(p.customer)));
+  const row=(b,i)=>{
+    const f=k=>`data-bud="${k}" data-c="${n}" data-i="${i}"`;
+    const types=C.BUDGET_TYPES.map(([k,l])=>`<option value="${k}"${b.type===k?' selected':''}${k!=='project'&&hasMain&&b.type==='project'?' disabled':''}>${l}</option>`).join('');
+    let body='';
+    if(b.type==='project'){
+      const used=new Set(b.projects), elsewhere=new Map(bs.filter((x,j)=>j!==i&&x.type==='project').flatMap(x=>x.projects.map(p=>[p,x.name||'en annan budget'])));
+      body=`<div class="frm"><div><label class="lbl">Namn</label><input class="in" ${f('name')} value="${esc(b.name)}" placeholder="t.ex. Lansering våren 2027"></div><div><label class="lbl">Timmar totalt</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('hours')} value="${b.hours||''}" placeholder="t.ex. 300"></div>
+        <div><label class="lbl">Från och med</label><input class="in" type="month" ${f('from')} value="${esc(b.from)}"></div><div><label class="lbl">Till och med</label><input class="in" type="month" ${f('to')} value="${esc(b.to)}"></div>
+        <div class="full"><label class="lbl">Projekt i Fortnox som räknas hit</label>${fxProj.length?`<div class="chips">${fxProj.map(p=>`${elsewhere.has(String(p.number))&&!used.has(String(p.number))?`<span class="och dis" title="Räknas redan mot ${esc(elsewhere.get(String(p.number)))}">${esc(p.number)}${p.name?' · '+esc(p.name):''}</span>`:`<button type="button" class="och${used.has(String(p.number))?' on':''}" data-a="budproj" data-c="${n}" data-i="${i}" data-p="${esc(p.number)}" aria-pressed="${used.has(String(p.number))}">${esc(p.number)}${p.name?' · '+esc(p.name):''}</button>`}`).join('')}</div>`:''}
+          <input class="in" ${f('projects')} value="${esc(b.projects.join(', '))}" placeholder="Projektnummer, t.ex. 12, 14"><span class="hint">${b.projects.length?'Bara tid på de här projekten räknas mot budgeten. Övrig tid räknas mot månadsavtalet.':hasMain?'<span class="late">Inga projekt valda: all kundens tid under perioden räknas mot projektbudgeten, och månadsavtalet får ingen tid. Välj projekten i Fortnox ovan.</span>':'Inga projekt valda: all kundens tid under perioden räknas mot budgeten.'}${fxProj.length?'':' Projekten visas här när det har rapporterats tid på dem i Fortnox.'}</span></div></div>`;
+    }else{
+      const exc=Object.keys(b.months).length;
+      body=`<div class="frm"><div><label class="lbl">${b.type==='retainer'?'Timmar som ingår per månad':'Timmar per månad'}</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('hours')} value="${b.hours||''}" placeholder="t.ex. 40"></div>
+        <div class="hint" style="align-self:end;padding-bottom:8px">${b.type==='retainer'?'Timmar utöver retainern visas som extra att fakturera. Outnyttjade timmar försvinner vid månadens slut.':'Visar tid kvar av månadens timmar.'}</div>
+        <div class="full"><details class="bsf"${exc?' open':''}><summary>Andra timmar vissa månader${exc?` (${exc})`:''}</summary><div class="bmon">${nextMonths.map(k=>`<label><span>${esc(C.fMk(k))}</span><input class="in" type="number" min="0" step="0.5" inputmode="decimal" ${f('month')} data-m="${k}" value="${b.months[k]??''}" placeholder="${b.hours||''}"${k===mk0?' aria-current="true"':''}></label>`).join('')}</div><span class="hint">Tomt betyder ${b.hours?fH(b.hours):'samma som ovan'}.</span></details></div></div>`;
+    }
+    return `<div class="bud"><div class="budh"><select class="in" ${f('type')} aria-label="Typ av avtal">${types}</select><span class="sp"></span><button class="btn sm ghost" data-a="buddel" data-c="${n}" data-i="${i}" aria-label="Ta bort avtalet">${I.x}</button></div>${body}</div>`;
+  };
+  return `<label class="lbl">Avtal</label>${bs.map(row).join('')||'<p class="hint" style="margin:0 0 8px">Inget avtal: Klientdesk visar bara rapporterad tid.</p>'}
+    <div class="pdfrow">${hasMain?'':`<button class="btn sm" data-a="budadd" data-c="${n}" data-t="monthly">${I.plus} Timmar per månad</button><button class="btn sm" data-a="budadd" data-c="${n}" data-t="retainer">${I.plus} Retainer</button>`}<button class="btn sm" data-a="budadd" data-c="${n}" data-t="project">${I.plus} Projektbudget</button></div>`;
+}
+function saveBudgets(c,bs){setClientCfg(c,{budgets:bs.map(b=>({id:b.id,type:b.type,name:b.name||'',hours:+b.hours||0,months:b.months||{},from:b.from||'',to:b.to||'',projects:b.projects||[]})),budget:0})}
 function clientSettingsBlock(){
   const cl=S.clients; if(!cl.length) return '<p class="hint">Inga kundmappar hittades.</p>';
   const r=S.route, c=(r.v==='settings'&&r.sec==='kunder'&&cl.find(x=>x.slug===r.slug))||cl[0];
@@ -2425,7 +2475,7 @@ function clientSettings(c){
       ${card(I.users||I.user,'Projektgrupp','Vem som leder och är med. De ser kunden, och måndagsjobbet läser deras kalendrar.',projGroup(c))}
       ${card(I.cal||I.clock,'Möten','E-postdomäner kopplar möten till kunden (alla med @kund.se i inbjudan). Ord i mötesrubriker fångar interna möten om kunden.',`<div class="frm"><div><label class="lbl">E-postdomäner</label><input class="in" data-cs="domains" data-c="${esc(c.name)}" value="${esc(c.domains.join(', '))}" placeholder="kund.se" aria-label="E-postdomäner för ${esc(c.name)}"></div><div><label class="lbl">Ord i mötesrubriker</label><input class="in" data-cs="keywords" data-c="${esc(c.name)}" value="${esc(c.keywords.join(', '))}" placeholder="${esc(c.name.split(' ')[0].toLowerCase())}" aria-label="Ord i mötesrubriker för ${esc(c.name)}"></div></div>`)}
       ${card(I.teams,'Teams','Kanalen där veckouppdateringen hamnar. Webhooken låter måndagsjobbet posta där.',`<div class="frm"><div><label class="lbl">Teams-kanal</label>${chanSelect(c)}</div><div><label class="lbl">Workflows-webhook (för automatisk postning)</label><input class="in" type="url" data-cs="webhook" data-c="${esc(c.name)}" value="${esc(c.webhook)}" placeholder="https://…powerplatform.com/…" aria-label="Workflows-webhook för ${esc(c.name)}"></div><div class="full hint">${c.listId?`Uppgiftslista: ${c.listUrl?`<a class="lnk" href="${esc(c.listUrl)}" target="_blank" rel="noopener">Öppna i SharePoint ${I.ext}</a> <button class="btn sm ghost" data-a="copylist" data-c="${esc(c.name)}">${I.copy} Kopiera adressen</button> – lägg till den som flik i kanalen (+ › Lists).`:'kopplad'}`:'Uppgiftslistan skapas när kunden visas första gången.'}</div></div>`)}
-      ${card(I.clock,'Tid','Rapporterad tid i Fortnox på kundnumret, och månadens budget.',`<div class="frm"><div><label class="lbl">Fortnox-kundnummer</label><input class="in" data-cs="fortnox" data-c="${esc(c.name)}" list="fxlist" value="${esc(c.fortnox.join(', '))}" placeholder="${(()=>{const f=fxNums(c);return f.auto?esc(f.numbers[0])+' (hittat på namnet)':'t.ex. 1042'})()}" aria-label="Fortnox-kundnummer för ${esc(c.name)}"></div><div><label class="lbl">Timmar per månad</label><input class="in" type="number" min="0" step="0.5" inputmode="decimal" data-cs="budget" data-c="${esc(c.name)}" value="${c.budget||''}" placeholder="t.ex. 40" aria-label="Timmar per månad för ${esc(c.name)}"></div></div>`)}
+      ${card(I.clock,'Tid','Rapporterad tid i Fortnox på kundnumret, och kundens avtal: timmar per månad, retainer eller projektbudget.',`<div class="frm"><div><label class="lbl">Fortnox-kundnummer</label><input class="in" data-cs="fortnox" data-c="${esc(c.name)}" list="fxlist" value="${esc(c.fortnox.join(', '))}" placeholder="${(()=>{const f=fxNums(c);return f.auto?esc(f.numbers[0])+' (hittat på namnet)':'t.ex. 1042'})()}" aria-label="Fortnox-kundnummer för ${esc(c.name)}"></div><div class="full">${budgetEditor(c)}</div></div>`)}
       ${card(I.news,'Publicitet och nyhetshak','Retriever-flöden till medietrackern och nyhetsbevakningen, och nyhetshak två gånger om dagen.',`<div class="frm"><div class="full"><label class="lbl">Retriever-flöden, ett per sökprofil</label>
             ${c.feeds.map((f,i)=>`<div class="feed"><input class="in" type="url" data-feed="url" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.url)}" placeholder="https://… (RSS-adress från Retriever)" aria-label="Flödesadress"><input class="in" data-feed="campaign" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.campaign)}" placeholder="Kampanj/aktivitet" aria-label="Kampanj för flödet"><select class="in" data-feed="type" data-c="${esc(c.name)}" data-i="${i}" aria-label="Vad flödet innehåller">${C.FEED_TYPES.map(([k,l])=>`<option value="${k}"${C.feedType(f)===k?' selected':''}>${l}</option>`).join('')}</select><button class="btn ghost" data-a="delfeed" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort flödet">${I.x}</button></div>${feedStatus(f)}`).join('')}
             <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div>
@@ -3001,6 +3051,12 @@ document.addEventListener('click',async e=>{
         try{S.cal.push(await api.addCal({...rest,client:x.client,status:'Aktiv',origin:'Claude-projekt',key:C.calKey(rest)}));n++}catch(err){toast('Kunde inte lägga till: '+err.message,true);break}}
       $('#modal').classList.remove('open');S.imp=null;render();if(n)toast(`${n} ${n===1?'händelse tillagd':'händelser tillagda'} i kalendern`);break}
     case 'sideothers': store.set('sideOthers',!store.get('sideOthers',false)); renderSide(); break;
+    case 'budproj': {const c=cByName(t.dataset.c);if(!c)break;const bs=C.budgetsOf(c),b=bs[+t.dataset.i];if(!b)break;const p=t.dataset.p;
+      b.projects=b.projects.includes(p)?b.projects.filter(x=>x!==p):[...b.projects,p];saveBudgets(c,bs);render();break}
+    case 'budadd': case 'buddel': {const c=cByName(t.dataset.c);if(!c)break;const bs=C.budgetsOf(c);
+      if(a==='budadd'){const ty=t.dataset.t,d=new Date();bs.push({id:'b'+Date.now().toString(36),type:ty,name:'',hours:0,months:{},from:ty==='project'?C.monthKey(d):'',to:ty==='project'?C.monthKey(new Date(d.getFullYear(),d.getMonth()+5,1)):'',projects:[]})}
+      else bs.splice(+t.dataset.i,1);
+      saveBudgets(c,bs);render();break}
     case 'briefundo': {const c=cByName(t.dataset.c),x=c&&briefLive(c); if(!x) break;
       setClientCfg(c,{briefSeen:x.id}); toast('Ändringen är ångrad. Underlaget som fanns innan gäller igen.'); render(); break;}
     case 'briefuse': case 'briefskip': {const c=cByName(t.dataset.c),x=c&&briefSugg(c); if(!x) break;
@@ -3064,6 +3120,15 @@ document.addEventListener('change',e=>{
     if(old&&nw&&old!==nw)for(const p of Object.values(S.cfg.clients)){if(lc(p.lead)===old)p.lead=nw;if(Array.isArray(p.members))p.members=p.members.map(e=>lc(e)===old?nw:e)}
     saveSoon();return}
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
+  if(t.dataset.bud){const c=cByName(t.dataset.c);if(!c)return;const bs=C.budgetsOf(c),b=bs[+t.dataset.i];if(!b)return;const k=t.dataset.bud,num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)&&x>0?x:0};
+    if(k==='type'){if(t.value!=='project'&&bs.some((x,j)=>j!==+t.dataset.i&&x.type!=='project')){toast('Kunden har redan ett månadsavtal. En kund kan ha ett månadsavtal och flera projektbudgetar.',true);render();return}b.type=t.value;if(b.type==='project'&&!b.from){const d=new Date();b.from=C.monthKey(d);b.to=C.monthKey(new Date(d.getFullYear(),d.getMonth()+5,1))}}
+    else if(k==='hours') b.hours=num(t.value);
+    else if(k==='month'){if(t.value.trim()==='')delete b.months[t.dataset.m];else b.months[t.dataset.m]=+String(t.value).replace(',','.')||0}
+    else if(k==='projects') b.projects=t.value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+    else if(k==='from'||k==='to'){b[k]=t.value;if(b.from&&b.to&&b.to<b.from){toast('Slutmånaden måste komma efter startmånaden.',true);render();return}}
+    else b[k]=t.value.trim();
+    // Rita om efter att fältet har lämnats, annars krockar det med webbläsarens blur.
+    saveBudgets(c,bs);if(['type','projects','from','to','month'].includes(k))setTimeout(render,0);return}
   if(t.dataset.su){S.su[t.dataset.su]=t.value.trim();return}
   if(t.dataset.g==='fortnoxTimeUrl'&&t.value.trim()&&!okFxUrl(t.value)){toast('Länken måste gå till Fortnox (…fortnox.se) och börja med https://.',true);t.value=S.cfg.fortnoxTimeUrl||'';return}
   if(t.dataset.gc==='newsOn'){S.cfg.newsOff=!t.checked;saveSoon();render();toast(t.checked?'Nyhetshaken är påslagna.':'Nyhetshaken är avstängda för alla kunder.');return}

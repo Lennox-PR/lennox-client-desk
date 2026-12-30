@@ -69,27 +69,80 @@
     const hit = ((tid && tid.customers) || []).filter(x => { const f = fold(x.name); return f === n || f.startsWith(n + ' ') || f.startsWith(n) || n.startsWith(f.replace(/\b(ab|aktiebolag)\b/g, '').trim() || '\u0000'); });
     return { numbers: hit.length === 1 ? [String(hit[0].number)] : [], auto: hit.length === 1 };
   }
+  /* ---------- avtal om timmar ---------- */
+  /* En kund kan ha ett avtal per månad (timmar per månad, med undantag för enskilda månader, eller en retainer där
+     timmarna utöver det som ingår faktureras extra; outnyttjade retainertimmar försvinner vid månadens slut) och
+     en eller flera projektbudgetar över en period. En projektbudget räknar tiden på sina projekt i Fortnox, eller
+     all kundens tid under perioden om inga projekt är valda. Månadsavtalet får tiden som inte hör till ett projekt. */
+  const BUDGET_TYPES = [['monthly', 'Timmar per månad'], ['retainer', 'Retainer plus timmar'], ['project', 'Projektbudget']];
+  const mkOk = s => /^\d{4}-\d{2}$/.test(String(s || ''));
+  function budgetsOf(c) {
+    const list = Array.isArray(c?.budgets) ? c.budgets : +c?.budget > 0 ? [{ id: 'm', type: 'monthly', hours: +c.budget }] : [];
+    return list.filter(b => b && BUDGET_TYPES.some(([k]) => k === b.type)).map((b, i) => ({
+      id: String(b.id || 'b' + i), type: b.type, name: String(b.name || ''), hours: +b.hours > 0 ? +b.hours : 0,
+      months: Object.fromEntries(Object.entries(b.months || {}).filter(([k, v]) => mkOk(k) && v !== '' && v != null && isFinite(+v)).map(([k, v]) => [k, +v])),
+      from: mkOk(b.from) ? b.from : '', to: mkOk(b.to) ? b.to : '', projects: (b.projects || []).map(x => String(x).trim()).filter(Boolean),
+    }));
+  }
+  const monthBudget = (b, mk) => (b.months && b.months[mk] != null ? b.months[mk] : b.hours);
+  const inPeriod = (b, mk) => (!b.from || mk >= b.from) && (!b.to || mk <= b.to);
+  function monthsBetween(from, to) { const out = []; if (!mkOk(from) || !mkOk(to) || to < from) return out; let [y, m] = from.split('-').map(Number); for (let k = from; k <= to && out.length < 120; ) { out.push(k); m++; if (m > 12) { m = 1; y++; } k = `${y}-${pad(m)}`; } return out; }
+  function monthHours(tid, numbers, mk) {
+    const m = tid && tid.months && tid.months[mk]; let total = 0, charge = 0; const proj = {}, users = {};
+    for (const n of numbers || []) {
+      const x = m && m.customers && m.customers[n]; if (!x) continue;
+      total += x.hours || 0; charge += x.charge || 0;
+      for (const [p, v] of Object.entries(x.projects || {})) proj[p] = (proj[p] || 0) + (v.hours || 0);
+      for (const [u, v] of Object.entries(x.users || {})) users[u] = (users[u] || 0) + (v.hours || 0);
+    }
+    return { has: !!m, total, charge, proj, users };
+  }
+  /* Fördelar en månads timmar: först projektbudgetar med valda projekt, sedan de utan (som tar resten), sist månadsavtalet. */
+  function splitMonth(budgets, mh, mk) {
+    let left = mh.total; const byId = {};
+    const ps = budgets.filter(b => b.type === 'project' && inPeriod(b, mk)).sort((a, z) => (z.projects.length > 0) - (a.projects.length > 0));
+    const taken = new Set(); // ett projekt i Fortnox räknas bara mot en budget
+    for (const b of ps) { const mine = b.projects.filter(p => !taken.has(p)); mine.forEach(p => taken.add(p)); const h = b.projects.length ? Math.min(left, mine.reduce((n, p) => n + (mh.proj[p] || 0), 0)) : left; byId[b.id] = h; left -= h; }
+    return { byId, rest: Math.max(0, left) };
+  }
+  function budgetSummary(tid, numbers, c, now) {
+    now = now || new Date();
+    const bs = budgetsOf(c), mk = monthKey(now), mh = monthHours(tid, numbers, mk), sp = splitMonth(bs, mh, mk);
+    const mb = bs.find(b => b.type !== 'project');
+    const main = mb ? { type: mb.type, budget: monthBudget(mb, mk), used: sp.rest } : null;
+    if (main) { main.left = main.budget - main.used; main.extra = mb.type === 'retainer' ? Math.max(0, main.used - main.budget) : 0; main.exception = mb.months[mk] != null; }
+    const share = workdayShare(now);
+    const projects = bs.filter(b => b.type === 'project').map(b => {
+      const months = monthsBetween(b.from, b.to), past = months.filter(m => m <= mk);
+      const used = past.reduce((n, m) => n + (m === mk ? sp.byId[b.id] || 0 : splitMonth(bs, monthHours(tid, numbers, m), m).byId[b.id] || 0), 0);
+      const idx = months.indexOf(mk);
+      const elapsed = !months.length ? null : mk < months[0] ? 0 : mk > months[months.length - 1] ? 1 : (idx + share) / months.length;
+      const forecast = elapsed != null && elapsed >= 0.15 && elapsed < 1 ? used / elapsed : null; // för tidigt i perioden blir prognosen missvisande
+      const status = !b.hours ? '' : used > b.hours ? 'over' : forecast != null && forecast > b.hours * 1.05 ? 'ahead' : 'ok';
+      return { id: b.id, name: b.name || 'Projekt', from: b.from, to: b.to, budget: b.hours, used, left: b.hours - used, monthUsed: sp.byId[b.id] || 0, elapsed, forecast, status, active: inPeriod(b, mk), ended: !!b.to && mk > b.to, projects: b.projects, all: !b.projects.length };
+    });
+    return { main, projects, month: mh };
+  }
+  /* budget: antal timmar (äldre inställning) eller kundens inställningar med budgets. */
   function timeSummary(tid, numbers, budget, now) {
     now = now || new Date();
+    const cfg = budget && typeof budget === 'object' ? budget : { budget: +budget || 0 };
     const months = (tid && tid.months) || {}, prevD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const sum = m => {
-      let hours = 0, charge = 0; const users = {};
-      for (const n of numbers) {
-        const x = m && m.customers && m.customers[n]; if (!x) continue;
-        hours += x.hours || 0; charge += x.charge || 0;
-        for (const [u, v] of Object.entries(x.users || {})) users[u] = (users[u] || 0) + (v.hours || 0);
-      }
-      return { hours, charge, users };
-    };
-    const cur = sum(months[monthKey(now)]), prev = sum(months[monthKey(prevD)]);
-    const b = +budget || 0, pace = b * workdayShare(now);
-    const status = !b ? '' : cur.hours > b ? 'over' : cur.hours > pace * 1.1 + 1 ? 'ahead' : 'ok';
+    const cur = monthHours(tid, numbers, monthKey(now)), prev = monthHours(tid, numbers, monthKey(prevD));
+    const bsum = budgetSummary(tid, numbers, cfg, now), main = bsum.main;
+    const b = main ? main.budget : 0, mainHours = main ? main.used : cur.total, pace = b * workdayShare(now);
+    const status = !b ? '' : mainHours > b ? 'over' : mainHours > pace * 1.1 + 1 ? 'ahead' : 'ok';
     return {
-      month: monthName(now), prevMonth: monthName(prevD), hours: cur.hours, charge: cur.charge, budget: b,
-      left: b ? b - cur.hours : null, pace, status, prevHours: prev.hours, hasData: numbers.length > 0 && !!months[monthKey(now)],
+      month: monthName(now), prevMonth: monthName(prevD), hours: cur.total, charge: cur.charge, budget: b, mainHours,
+      left: b ? b - mainHours : null, pace, status, prevHours: prev.total, hasData: (numbers || []).length > 0 && !!months[monthKey(now)],
+      retainer: main?.type === 'retainer', extra: main?.extra || 0, exception: !!main?.exception, projects: bsum.projects,
       users: Object.entries(cur.users).map(([name, hours]) => ({ name, hours })).sort((a, z) => z.hours - a.hours),
     };
   }
+
+  const MONTHS_SHORT = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  const fMk = mk => { const [y, m] = String(mk).split('-').map(Number); return `${MONTHS_SHORT[m - 1]} ${y}`; };
+  const budgetPeriod = p => !p.from ? '' : p.from === p.to ? fMk(p.from) : p.from.slice(0, 4) === (p.to || '').slice(0, 4) ? `${MONTHS_SHORT[+p.from.slice(5) - 1]}–${fMk(p.to)}` : `${fMk(p.from)}–${p.to ? fMk(p.to) : ''}`;
 
   /* ---------- publicitet (medietracker) ---------- */
   const MEDIA_TYPES = ['Webb', 'Print', 'Radio', 'TV', 'Podd', 'Övrigt'];
@@ -537,8 +590,11 @@ Svara bara med underlaget.`;
         hours += x.hours || 0; charge += x.charge || 0;
         for (const [u, v] of Object.entries(x.users || {})) { const o = users[u] ||= { name: u, hours: 0, charge: 0 }; o.hours += v.hours || 0; o.charge += v.charge || 0; }
       }
-      const b = +budget || 0;
-      time = { has: !!mm, hours, charge, budget: b, left: b ? b - hours : null, users: Object.values(users).filter(u => u.hours > 0).sort((a, z) => z.hours - a.hours) };
+      const { start: ms0, end: me0 } = monthRange(month), at = now < me0 && now >= ms0 ? now : new Date(me0 - 864e5);
+      const bsum = budgetSummary(tid, numbers, client && (Array.isArray(client.budgets) || +client.budget > 0) ? client : { budget }, at), main = bsum.main;
+      const b = main ? main.budget : 0, used = main ? main.used : hours;
+      time = { has: !!mm, hours, charge, budget: b, left: b ? b - used : null, mainHours: used, retainer: main?.type === 'retainer', extra: main?.extra || 0,
+        projects: bsum.projects.filter(p => p.active || (p.to && p.to >= month && p.from <= month)), users: Object.values(users).filter(u => u.hours > 0).sort((a, z) => z.hours - a.hours) };
     }
     const done = (items || []).filter(i => i.status === 'Klar' && inM(doneDate(i))).sort((a, b) => doneDate(a).localeCompare(doneDate(b))).map(i => ({ title: i.title, owner: ownerText(i), date: doneDate(i), activity: i.activity || '' }));
     const open = (items || []).filter(i => i.status !== 'Klar').sort(byDue).map(i => ({ title: i.title, owner: ownerText(i), due: i.due || '', status: i.status, late: isLate(i, now), activity: i.activity || '' }));
@@ -570,8 +626,9 @@ Svara bara med underlaget.`;
       const t = d.time;
       if (!t) return '<p>Tiden hämtas från Fortnox när kunden är kopplad till ett kundnummer.</p>';
       if (!t.has || !t.hours) return `<p>Ingen tid är rapporterad i ${month}.</p>`;
-      const sub = [t.budget ? (t.left < 0 ? `${fH(-t.left)} över månadens ram på ${fH(t.budget)}` : `${fH(t.left)} kvar av månadens ram på ${fH(t.budget)}`) : '', Math.abs(t.charge - t.hours) > 0.05 ? `varav ${fH(t.charge)} debiterbart` : ''].filter(Boolean).join(' · ');
-      return `<p><strong>${esc(fH(t.hours))}</strong> rapporterat${sub ? ' · ' + esc(sub) : ''}.</p>` +
+      const sub = [t.budget ? (t.retainer ? `${fH(Math.min(t.mainHours, t.budget))} av ${fH(t.budget)} retainertimmar${t.extra ? `, ${fH(t.extra)} extra att fakturera` : ''}` : t.left < 0 ? `${fH(-t.left)} över månadens ram på ${fH(t.budget)}` : `${fH(t.left)} kvar av månadens ram på ${fH(t.budget)}`) : '', Math.abs(t.charge - t.hours) > 0.05 ? `varav ${fH(t.charge)} debiterbart` : ''].filter(Boolean).join(' · ');
+      const proj = (t.projects || []).map(p => `<p>${esc(p.name)}: ${esc(fH(p.used))} av ${esc(fH(p.budget))} ${p.from && p.to ? `(${esc(budgetPeriod(p))})` : ''}${p.left < 0 ? `, ${esc(fH(-p.left))} över budget` : `, ${esc(fH(p.left))} kvar`}.</p>`).join('');
+      return `<p><strong>${esc(fH(t.hours))}</strong> rapporterat${sub ? ' · ' + esc(sub) : ''}.</p>` + proj +
         tblHtml(['Person', 'Timmar'], [...t.users.map(u => [esc(u.name), esc(fH(u.hours))]), ['<strong>Totalt</strong>', `<strong>${esc(fH(t.hours))}</strong>`]], [1]);
     }
     if (id === 'tasks') {
@@ -760,15 +817,17 @@ Svara bara med underlaget.`;
       meetings: events.map(e => ({ when: `${fD(e.start)} ${fT(e.start)}`, subject: e.subject, agenda: (agendas || {})[e.id] || '' })),
       groups, done, links: links || {},
       external: upcomingExternal(cal, week).slice(0, 12), externalRange: `${fDM(week)}–${fDM(addD(week, 13))}`,
-      time: time && time.hasData ? { month: time.month, hours: time.hours, budget: time.budget, left: time.left, status: time.status, users: time.users.filter(x => x.hours > 0) } : null,
+      time: time && time.hasData ? { month: time.month, hours: time.hours, budget: time.budget, left: time.left, status: time.status, retainer: time.retainer, extra: time.extra, mainHours: time.mainHours, projects: (time.projects || []).filter(p => p.active), users: time.users.filter(x => x.hours > 0) } : null,
     };
   }
   /* En rad om månadens tid, t.ex. ”12,5 h kvar av 40 h · 27,5 h rapporterat”. */
   function timeLine(t, strong) {
-    const b = x => strong ? strong(x) : x;
-    if (!t.budget) return `${fH(t.hours)} rapporterat hittills`;
-    if (t.left < 0) return `${b(fH(-t.left) + ' över budget')} · ${fH(t.hours)} av ${fH(t.budget)}`;
-    return `${b(fH(t.left) + ' kvar')} av ${fH(t.budget)} · ${fH(t.hours)} rapporterat${t.status === 'ahead' ? ' (före plan)' : ''}`;
+    const b = x => strong ? strong(x) : x, used = t.mainHours ?? t.hours, other = t.hours - used > 0.05 ? ` (${fH(t.hours)} med projekten)` : '';
+    const proj = (t.projects || []).filter(p => p.active && p.budget).map(p => ` · ${p.name}: ${p.left < 0 ? b(fH(-p.left) + ' över') : fH(p.left) + ' kvar'} av ${fH(p.budget)}${p.status === 'ahead' && p.forecast ? `, i den här takten ${fH(p.forecast)}` : ''}`).join('');
+    if (!t.budget) return `${fH(t.hours)} rapporterat hittills${proj}`;
+    if (t.retainer) return `${b(fH(Math.min(used, t.budget)) + ' av ' + fH(t.budget))} retainertimmar${t.extra ? ` · ${b(fH(t.extra) + ' extra')} att fakturera` : ''}${other}${proj}`;
+    if (t.left < 0) return `${b(fH(-t.left) + ' över budget')} · ${fH(used)} av ${fH(t.budget)}${other}${proj}`;
+    return `${b(fH(t.left) + ' kvar')} av ${fH(t.budget)} · ${fH(used)} rapporterat${t.status === 'ahead' ? ' (före plan)' : ''}${other}${proj}`;
   }
   const httpsOnly = u => (/^https:\/\//i.test(u || '') ? u : '');
   function updateHtml(u) {
@@ -844,7 +903,7 @@ Svara bara med underlaget.`;
   const api = {
     STATUSES, DAYS, DAYS_LONG, MONTHS, AGENDA_POINTS, DEFAULT_INTRO, DEFAULT_OUTRO,
     pad, ymd, pYmd, today, addD, monday, isoWeek, weekKey, fD, fDM, fT, fLong, range, weekLabel, dueText, isLate, doneDate, byDue,
-    monthKey, monthName, fH, workdayShare, fortnoxNumbers, timeSummary, timeLine, upcomingExternal,
+    monthKey, monthName, fH, workdayShare, fortnoxNumbers, timeSummary, timeLine, upcomingExternal, BUDGET_TYPES, budgetsOf, budgetSummary, monthsBetween, budgetPeriod, fMk,
     MEDIA_TYPES, MEDIA_COLUMNS, MEDIA_SELECT, mediaListName, mediaType, mediaFields, fromMediaFields, fNum, fReach, fKr, mediaSummary, mediaCard, cleanByline, clientOfAny, reachLookup, reachOwn, reachSet, ownerNames, ownerEmails, ownerText, andList, setOwners,
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
     REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures,
