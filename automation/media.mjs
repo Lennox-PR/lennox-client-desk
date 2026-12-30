@@ -62,9 +62,10 @@ export async function run({ env = process.env, fetch = globalThis.fetch, now = (
 
   const state = (await sp.readJson('media-state.json').catch(() => null)) || { version: 1, feeds: {} };
   state.feeds ||= {};
-  // Artiklar om kundens omvärld (inte om kunden själv) sparas några dagar för nyhetshaksjobbet (nyhetshak.mjs).
+  // Artiklar om kundens omvärld (inte om kunden själv) sparas en dryg vecka för nyhetshaksjobbet (nyhetshak.mjs),
+  // så att även kunder som bara får nyhetshak en gång i veckan får med allt.
   let omv = null, omvDirty = false, toOmv = 0;
-  const OMV_DAYS = 3, nowIso = new Date().toISOString(), omvFrom = new Date(Date.now() - OMV_DAYS * 864e5).toISOString().slice(0, 10);
+  const OMV_DAYS = 8, nowIso = new Date().toISOString(), omvFrom = new Date(Date.now() - OMV_DAYS * 864e5).toISOString().slice(0, 10);
 
   let lists = null;
   async function ensureList(c) {

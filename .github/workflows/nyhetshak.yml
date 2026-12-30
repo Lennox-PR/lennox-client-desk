@@ -2,12 +2,13 @@ name: Nyhetshak
 
 on:
   schedule:
-    # Vardagar ungefär kl. 07 och 12 svensk tid (GitHub kör i UTC och kan bli några minuter sen).
+    # Vardagar ungefär kl. 07 och 12 svensk tid (GitHub kör i UTC och kan bli några minuter sen). Hur ofta varje kund
+    # körs väljs i Klientdesk.
     - cron: '15 6,11 * * 1-5'
   workflow_dispatch:
     inputs:
       kund:
-        description: 'Bara en kund (namnet eller en del av det, valfritt)'
+        description: 'Bara en kund (namnet eller en del av det, valfritt). Körd för hand körs alla kunder, oavsett hur ofta de har valt.'
         type: string
         required: false
 
@@ -51,4 +52,6 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          CLAUDE_NEWS_MODEL: ${{ vars.CLAUDE_NEWS_MODEL }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           KUND: ${{ inputs.kund }}

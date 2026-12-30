@@ -216,16 +216,28 @@ Så fungerar det:
 
 ### Nyhetshak
 
-På vardagar kl. 7 och 12 letar Claude nyheter som kunden eller Lennox kan haka på samma dag eller samma vecka: kommentera, ta fram en siffra, erbjuda en talesperson eller skriva en replik. Claude utgår från **underlaget om kunden** och går igenom
+Claude letar nyheter som kunden eller Lennox kan haka på samma dag eller samma vecka: kommentera, ta fram en siffra, erbjuda en talesperson eller skriva en replik. Claude utgår från **underlaget om kunden** och går igenom
 - nya artiklar från kundens Retriever-flöden av typen **Omvärld** eller **Kund och omvärld** (artiklar om kunden själv finns redan i medietrackern), och
-- nyheter från det senaste dygnet på webben (kan stängas av per kund). Kunder utan Retriever får nyhetshak bara från webben.
+- nyheter på webben sedan förra sökningen. Som standard bara för kunder utan omvärldsflöde i Retriever, eftersom Retriever täcker mer än webben. Det går att slå på eller av per kund.
+
+**Hur ofta** väljs per kund under Inställningar → Kunder → Publicitet och nyhetshak:
+
+| Val | När | Webbsökningar i veckan |
+| --- | --- | --- |
+| Två gånger varje vardag | kl. 7 och 12, med webbsökning båda gångerna | 10 |
+| Varje vardag (standard) | kl. 7 med webbsökning; kl. 12 bara nya artiklar från Retriever | 5 |
+| Måndag, onsdag och fredag | kl. 7 | 3 |
+| En gång i veckan | måndagar kl. 7 | 1 |
+| Av | aldrig | 0 |
+
+Utan webbsökning går Claude bara igenom rubriker och utdrag från Retriever, och då används en mindre modell (Claude Haiku). Körningen hoppas över helt om inget nytt har kommit. Överst under Inställningar → Kunder står ungefär hur många webbsökningar det blir i veckan för alla kunder. Under Inställningar → Publicitet kan nyhetshaken stängas av för alla kunder på en gång.
 
 Claude väljer bara ut det som är värt att agera på, högst fem åt gången, med en mening om varför och en vinkel. Nyhetshaken visas överst på kundens **Översikt** med **Gör uppgift** (skapar en uppgift med vinkeln och länken) och **Inte relevant**. Det ni gör en uppgift av och det ni markerar som inte relevant får Claude med sig nästa gång, så att urvalet blir bättre. Nyhetshaken postas också i kundens Teams-kanal via samma webhook som veckouppdateringen. Allt kan ställas in per kund under Inställningar → Kunder → Publicitet och nyhetshak.
 
-- Jobbet heter **Nyhetshak** (`.github/workflows/nyhetshak.yml`, `automation/nyhetshak.mjs`) och använder samma inloggning för Claude som kalendern. Testa med Actions → Nyhetshak → Run workflow.
+- Jobbet heter **Nyhetshak** (`.github/workflows/nyhetshak.yml`, `automation/nyhetshak.mjs`) och använder samma inloggning för Claude som kalendern. Testa med Actions → Nyhetshak → Run workflow; körd för hand går den igenom alla kunder, oavsett hur ofta de har valt.
+- Modellen för webbsökningen är `CLAUDE_MODEL` (samma som kalendern). Modellen utan webbsökning är `haiku`, och kan ändras med variabeln `CLAUDE_NEWS_MODEL` (Settings → Secrets and variables → Actions → Variables).
 - Claude får bara underlaget och artiklarnas rubrik och utdrag, aldrig kundens dokument eller filverktyg. Webbsökningen görs i en tom mapp. En nyhet från webben måste ha en https-länk för att komma med.
-- Omvärldsartiklarna sparas i tre dagar i `_klientdesk/omvarld.json`, nyhetshaken i två veckor i `_klientdesk/nyhetshak.json`.
-- Varje körning kostar en Claude-körning per kund, och en webbsökning per kund om den är påslagen.
+- Omvärldsartiklarna sparas i åtta dagar i `_klientdesk/omvarld.json`, så att även kunder med en gång i veckan får med allt. Nyhetshaken sparas i två veckor i `_klientdesk/nyhetshak.json`.
 
 ## Inloggning, användare och projekt
 

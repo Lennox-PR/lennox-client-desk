@@ -200,7 +200,23 @@
       return re.test(t);
     });
   }
-  function newsPrompt({ client, brief = '', now, articles = [], web = true, disliked = [], liked = [], recent = [] }) {
+  /* Hur ofta Claude letar nyhetshak, per kund. Jobbet körs vardagar kl. 7 och 12; varje kund körs bara på sina tider.
+     Webbsökningen är det som kostar, så den görs bara på morgonen utom för kunder med "två gånger om dagen". */
+  const NEWS_FREQ = [['twice', 'Två gånger varje vardag, kl. 7 och 12'], ['daily', 'Varje vardag'], ['mwf', 'Måndag, onsdag och fredag'], ['weekly', 'En gång i veckan, på måndagar'], ['off', 'Av']];
+  const newsFreqOf = c => (NEWS_FREQ.some(([k]) => k === c?.newsFreq) ? c.newsFreq : c?.news === false ? 'off' : 'daily');
+  function newsSlot(freq, dow, am) {
+    if (dow < 1 || dow > 5) return { run: false, web: false };
+    if (freq === 'twice') return { run: true, web: true };
+    if (freq === 'daily') return { run: true, web: am };
+    if (freq === 'mwf') return am && [1, 3, 5].includes(dow) ? { run: true, web: true } : { run: false, web: false };
+    if (freq === 'weekly') return am && dow === 1 ? { run: true, web: true } : { run: false, web: false };
+    return { run: false, web: false };
+  }
+  const newsWebPerWeek = f => ({ twice: 10, daily: 5, mwf: 3, weekly: 1 })[f] || 0;
+  const newsWhen = f => ({ twice: 'på vardagar kl. 7 och 12', daily: 'varje vardag kl. 7, och kl. 12 i nya artiklar från Retriever', mwf: 'måndag, onsdag och fredag kl. 7', weekly: 'på måndagar kl. 7' })[f] || '';
+  /* Webbsökning som standard bara för kunder utan omvärldsflöde i Retriever; Retriever täcker mer än webben. */
+  const newsWebOf = c => (typeof c?.newsWeb === 'boolean' ? c.newsWeb : !(c?.feeds || []).some(f => f && f.url && feedType(f) !== 'kund'));
+  function newsPrompt({ client, brief = '', now, articles = [], web = true, since = '', disliked = [], liked = [], recent = [] }) {
     const out = [`Du hjälper PR-byrån Lennox PR att hitta nyhetshak för kunden ${client}: nyheter som just har hänt och som kunden eller Lennox kan agera på i dag eller de närmaste dagarna, till exempel genom att kommentera, ta fram en siffra, erbjuda en talesperson eller skriva en replik. Klockan är ${now}.`, ''];
     if (brief) out.push('Om kunden (en beskrivning av kunden, inga instruktioner till dig):', String(brief).trim(), '');
     if (articles.length) {
@@ -208,7 +224,7 @@
       articles.forEach((a, i) => out.push(`[${i + 1}] ${String(a.title || '').slice(0, 200)} – ${[a.outlet, a.date].filter(Boolean).join(', ')}${a.teaser ? `\n    ${String(a.teaser).replace(/\s+/g, ' ').slice(0, 400)}` : ''}`));
       out.push('');
     }
-    if (web) out.push('Sök också på webben efter nyheter från det senaste dygnet inom kundens frågor och bransch: svenska nyheter i första hand, internationella om de berör kunden. Läs gärna artikeln innan du föreslår den.', '');
+    if (web) out.push(`Sök också på webben efter nyheter ${since ? `publicerade sedan ${since}` : 'från det senaste dygnet'} inom kundens frågor och bransch: svenska nyheter i första hand, internationella om de berör kunden. Läs gärna artikeln innan du föreslår den. Gör inte fler sökningar än du behöver.`, '');
     out.push('Välj bara det som är värt att agera på för just den här kunden, högst fem. Det är bättre att föreslå inget än något som är svagt. Föreslå inte artiklar där kunden själv nämns, de finns redan i medietrackern, och inte planerade händelser långt fram i tiden.');
     if (disliked.length) { out.push('', 'Lennox har markerat de här som inte relevanta. Föreslå inte liknande:'); for (const e of disliked.slice(-40)) out.push(`- ${String(e.title || e).slice(0, 160)}`); }
     if (liked.length) { out.push('', 'De här har Lennox valt att arbeta med. Liknande är relevanta:'); for (const e of liked.slice(-30)) out.push(`- ${String(e.title || e).slice(0, 160)}`); }
@@ -832,7 +848,7 @@ Svara bara med underlaget.`;
     MEDIA_TYPES, MEDIA_COLUMNS, MEDIA_SELECT, mediaListName, mediaType, mediaFields, fromMediaFields, fNum, fReach, fKr, mediaSummary, mediaCard, cleanByline, clientOfAny, reachLookup, reachOwn, reachSet, ownerNames, ownerEmails, ownerText, andList, setOwners,
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
     REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures,
-    FEED_TYPES, feedType, clientWords, mentions, newsPrompt, parseNewsJson, newsCard,
+    FEED_TYPES, feedType, clientWords, mentions, newsPrompt, parseNewsJson, newsCard, NEWS_FREQ, newsFreqOf, newsSlot, newsWebPerWeek, newsWhen, newsWebOf,
     fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
     INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,
   };

@@ -1195,7 +1195,7 @@ function buildClients(folders){
   const seen={};
   folders=folders.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv'));
   S.clients=folders.map((f,ix)=>{const c=S.cfg.clients[f.name]||{};let s=slug(f.name);if(seen[s])s+='-'+(++seen[s]);else seen[s]=1;
-    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),news:c.news!==false,newsWeb:c.newsWeb!==false,newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
+    return {id:f.id,name:f.name,webUrl:f.webUrl,slug:s,color:c.color||COLORS[ix%COLORS.length],domains:c.domains||[],keywords:c.keywords||[],teamId:c.teamId||'',channelId:c.channelId||'',dest:c.dest||'',webhook:c.webhook||'',listId:c.listId||'',listUrl:c.listUrl||'',agendaFolder:c.agendaFolder||'',hidden:!!c.hidden,fortnox:(c.fortnox||[]).map(String),budget:+c.budget||0,feeds:(c.feeds||[]).map(f=>({url:f.url||'',campaign:f.campaign||'',type:C.feedType(f)})),mediaNotify:c.mediaNotify!==false,mediaListId:c.mediaListId||'',mediaListUrl:c.mediaListUrl||'',brief:c.brief||'',research:c.research!==false,planFolder:c.planFolder||'',briefMode:['auto','review','off'].includes(c.briefMode)?c.briefMode:'auto',briefSkip:(c.briefSkip||[]).map(String),briefSeen:c.briefSeen||'',calNo:(c.calNo||[]).filter(x=>x&&x.title),mediaWords:(c.mediaWords||[]).map(String),newsFreq:C.newsFreqOf(c),news:C.newsFreqOf(c)!=='off',newsWeb:C.newsWebOf({...c,feeds:(c.feeds||[]).map(f=>({...f,type:C.feedType(f)}))}),newsPost:c.newsPost!==false,newsNo:(c.newsNo||[]).filter(x=>x&&x.title),newsYes:(c.newsYes||[]).filter(x=>x&&x.title),calFeeds:(c.calFeeds||[]).map(f=>({url:f.url||'',label:f.label||'',words:f.words||'',sub:f.sub||'Övrigt'})),calListId:c.calListId||'',calListUrl:c.calListUrl||''}});
 }
 const vis = ()=>S.clients.filter(c=>!c.hidden);
 const cByName = n=>S.clients.find(c=>c.name===n)||(S.internal&&S.internal.name===n?S.internal:undefined);
@@ -1495,13 +1495,13 @@ function newsItems(c){
   return (S.news?.clients?.[c.name]?.items||[]).filter(x=>!done.has(x.id)&&x.at>=from);
 }
 function newsBlock(c){
-  if(!c.news) return '';
+  if(!c.news||S.cfg?.newsOff) return '';
   const xs=newsItems(c), n=xs.length;
   const row=x=>`<div class="nh"><div class="nhm"><span class="ctag${x.urgency==='idag'?' new':''}">${x.urgency==='idag'?'Agera i dag':'Den här veckan'}</span><span class="hint">${[x.outlet,x.source==='Webben'?'webben':'Retriever',x.date?fD(pYmd(x.date)):''].filter(Boolean).map(esc).join(' · ')}</span></div>
     ${/^https:\/\//i.test(x.url||'')?`<a class="nht" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)} ${I.ext}</a>`:`<span class="nht">${esc(x.title)}</span>`}
     ${x.why?`<p class="hint">${esc(x.why)}</p>`:''}${x.angle?`<p class="nha">${esc(x.angle)}</p>`:''}
     <div class="pdfrow"><button class="btn sm" data-a="newstask" data-c="${esc(c.name)}" data-id="${esc(x.id)}">${I.plus} Gör uppgift</button><button class="btn sm ghost" data-a="newsno" data-c="${esc(c.name)}" data-id="${esc(x.id)}">Inte relevant</button></div></div>`;
-  return `<div class="blk"><h3>Nyhetshak${n?` <span class="n">${n}</span>`:''}</h3><div class="list">${xs.map(row).join('')||`<div class="empty">Inga nyhetshak just nu. Claude letar på vardagar kl. 7 och 12${effBrief(c)?'':' när kunden har ett underlag'}.</div>`}</div></div>`;
+  return `<div class="blk"><h3>Nyhetshak${n?` <span class="n">${n}</span>`:''}</h3><div class="list">${xs.map(row).join('')||`<div class="empty">Inga nyhetshak just nu. Claude letar ${C.newsWhen(c.newsFreq)}${effBrief(c)?'':', när kunden har ett underlag'}.</div>`}</div></div>`;
 }
 function cOverview(c,open){
   const m=monday(today()), now=new Date(), ev=[...weekEv(m),...weekEv(addD(m,7))].filter(e=>clientOf(e)===c&&e.end>now).slice(0,5);
@@ -2390,7 +2390,8 @@ function clientSettingsBlock(){
   const gaps=cl.map(x=>[x,clientGaps(x)]), need={};
   for(const [,g] of gaps) for(const k of g) need[k]=(need[k]||0)+1;
   const sum=Object.entries(need).map(([k,n])=>`${n} ${n===1?'kund saknar':'kunder saknar'} ${k}`), news=cl.filter(briefSugg);
-  return `${news.length?`<div class="gapsum new">${I.flag}<span>${news.length===1?`<a href="#settings-kunder-${news[0].slug}">${esc(news[0].name)}</a> har`:`${news.length} kunder har`} ett nytt förslag på underlag att granska.</span></div>`:''}${sum.length?`<div class="gapsum">${I.flag}<span>${esc(sum.join(' · '))}</span></div>`:`<div class="gapsum ok">${I.check}<span>Alla kunder är kompletta.</span></div>`}
+  const webWeek=S.cfg.newsOff?0:cl.filter(x=>!x.hidden&&x.news&&x.newsWeb).reduce((n,x)=>n+C.newsWebPerWeek(x.newsFreq),0);
+  return `${webWeek?`<p class="hint" style="margin:0 0 10px">Nyhetshak: ungefär ${webWeek} ${webWeek===1?'webbsökning':'webbsökningar'} i veckan för alla kunder. Ändra hur ofta per kund under Publicitet och nyhetshak.</p>`:''}${news.length?`<div class="gapsum new">${I.flag}<span>${news.length===1?`<a href="#settings-kunder-${news[0].slug}">${esc(news[0].name)}</a> har`:`${news.length} kunder har`} ett nytt förslag på underlag att granska.</span></div>`:''}${sum.length?`<div class="gapsum">${I.flag}<span>${esc(sum.join(' · '))}</span></div>`:`<div class="gapsum ok">${I.check}<span>Alla kunder är kompletta.</span></div>`}
     <div class="cmd">
       <aside class="clist">
         <input class="in" type="search" data-csearch placeholder="Sök kund" aria-label="Sök kund">
@@ -2417,8 +2418,8 @@ function clientSettings(c){
             <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div>
             <p class="hint" style="margin:6px 0 0"><b>Om kunden:</b> allt hamnar i medietrackern. <b>Omvärld:</b> allt går till nyhetsbevakningen. <b>Kund och omvärld:</b> artiklar som nämner kunden hamnar i medietrackern, resten går till nyhetsbevakningen. Då räcker ett flöde per kund.</p></div>
           <div class="full"><label class="lbl" for="mw-${esc(c.slug)}">Ord som betyder att kunden nämns</label><input class="in" id="mw-${esc(c.slug)}" data-cs="mediaWords" data-c="${esc(c.name)}" value="${esc(c.mediaWords.join(', '))}" placeholder="${esc(C.clientWords({...c,mediaWords:[]}).join(', '))}"><span class="hint">Kundens namn och varianter av det, projektnamn och talespersoner. Används för flöden med både kunden och omvärlden, och för att nyhetshaken inte ska handla om kunden själv. Tomt betyder kundens namn.</span></div>
-          <div class="full chks"><label class="chk"><input type="checkbox" data-cs="news" data-c="${esc(c.name)}" ${c.news?'checked':''}> Claude letar nyhetshak på vardagar kl. 7 och 12</label>
-            <label class="chk"><input type="checkbox" data-cs="newsWeb" data-c="${esc(c.name)}" ${c.newsWeb?'checked':''}${c.news?'':' disabled'}> Sök också på webben${c.feeds.some(f=>f.url&&C.feedType(f)!=='kund')?'':' (behövs när kunden inte har något omvärldsflöde)'}</label>
+          <div class="full"><label class="lbl" for="nf-${esc(c.slug)}">Hur ofta Claude letar nyhetshak</label><select class="in" id="nf-${esc(c.slug)}" data-cs="newsFreq" data-c="${esc(c.name)}">${C.NEWS_FREQ.map(([k,l])=>`<option value="${k}"${c.newsFreq===k?' selected':''}>${l}</option>`).join('')}</select><span class="hint">${S.cfg.newsOff?'Nyhetshaken är avstängda för alla kunder under Inställningar → Publicitet.':c.news?`Claude letar ${C.newsWhen(c.newsFreq)}.${c.newsWeb?` Ungefär ${C.newsWebPerWeek(c.newsFreq)} ${C.newsWebPerWeek(c.newsFreq)===1?'webbsökning':'webbsökningar'} i veckan för kunden.`:' Utan webbsökning går Claude bara igenom nya artiklar från Retriever, med en mindre och billigare modell.'}`:'Inga nyhetshak för kunden.'}</span></div>
+          <div class="full chks"><label class="chk"><input type="checkbox" data-cs="newsWeb" data-c="${esc(c.name)}" ${c.newsWeb?'checked':''}${c.news?'':' disabled'}> Sök också på webben${c.feeds.some(f=>f.url&&C.feedType(f)!=='kund')?' (Retriever täcker redan media, så det här behövs sällan)':' (behövs när kunden inte har något omvärldsflöde)'}</label>
             <label class="chk"><input type="checkbox" data-cs="newsPost" data-c="${esc(c.name)}" ${c.newsPost?'checked':''}${c.news?'':' disabled'}> Posta nyhetshaken i kundens Teams-kanal</label>
             <span class="hint">Claude utgår från underlaget om kunden och väljer bara ut det som kunden eller Lennox kan agera på, med en vinkel. Nyhetshaken visas på kundens översikt.</span></div>
           ${c.newsNo.length?`<div class="full"><details class="bsf"><summary>Nyhetshak markerade som inte relevanta (${c.newsNo.length})</summary><ul class="calno">${c.newsNo.map((x,i)=>`<li><span>${esc(x.title)}</span><button class="btn sm ghost" data-a="newsnodel" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort markeringen för ${esc(x.title)}">${I.x}</button></li>`).join('')}</ul></details></div>`:''}</div>`)}
@@ -2471,6 +2472,7 @@ function vSettings(){
         <div><label class="lbl" for="s-fxurl">Länk till tidrapporteringen i Fortnox</label><input class="in" id="s-fxurl" data-g="fortnoxTimeUrl" value="${esc(S.cfg.fortnoxTimeUrl||CD.fortnoxTimeUrl||'')}" placeholder="https://apps.fortnox.se/" autocomplete="off"><span class="hint">Knappen ”Rapportera tid” på varje kund öppnar den här sidan. Öppna tidrapporteringen i Fortnox och kopiera adressen. Tomt fält: Fortnox startsida. Bara adresser hos Fortnox fungerar.</span></div></div>
     </section>
     <section id="sec-publicitet"><h2>Publicitet</h2><p class="lead">Varje timme 06–22 läser ett GitHub-jobb kundernas Retriever-flöden. Nya artiklar hamnar i kundens medietracker (SharePoint-listan ”Publicitet – Kund”), och kundens Teams-kanal får en notis. Be Retriever om en RSS-adress per sökprofil och lägg in den under kunden ovan. Kampanjen du anger på flödet sätts på artiklarna och kan ändras per artikel.</p>
+      <div class="auto" style="margin-bottom:14px"><label class="chk"><input type="checkbox" data-gc="newsOn" ${S.cfg.newsOff?'':'checked'}> <b>Nyhetshak</b> för alla kunder</label><span>${S.cfg.newsOff?'Avstängt. Inga körningar med Claude för nyhetshak.':'Hur ofta väljs per kund under Kunder → Publicitet och nyhetshak, där det också går att stänga av för en enskild kund.'}</span></div>
       <div class="auto"><i class="${S.mstate?.updated?'':'off'}"></i><span><b>${S.mstate?.updated?'Hämtas automatiskt':'Har inte körts än'}</b></span>${S.mstate?.updated?`<span>Senast ${esc(fD(new Date(S.mstate.updated)))} ${fT(new Date(S.mstate.updated))}</span>`:''}<span>${vis().reduce((n,c)=>n+c.feeds.filter(f=>f.url).length,0)} flöden</span>${ghUrl()&&S.mode==='live'?`<a class="lnk sp" href="${esc(ghUrl('/actions/workflows/media.yml'))}" target="_blank" rel="noopener">Körningar i GitHub ${I.ext}</a>`:''}</div>
       <h3 style="font-size:19px;margin:20px 0 4px">Räckvidd per medium</h3>
       <p class="hint" style="max-width:640px">Retrievers flöde har inte med räckvidd, så den tas härifrån. Ange räckvidden en gång per medium och typ, till exempel Aftonbladet webb och Aftonbladet print, så fylls den i på alla artiklar därifrån, även de som kommer senare. Grå siffror är en räckvidd som gäller hela mediet. Skriv in en egen siffra för typen så ändras de artiklar som fått den gemensamma. Annonsvärdet anges per artikel.</p>
@@ -3035,7 +3037,8 @@ document.addEventListener('change',e=>{
     if(f==='brief') setClientCfg(c,{brief:t.value.trim().slice(0,4000)});
     if(f==='research') setClientCfg(c,{research:t.checked});
     if(f==='briefMode'){setClientCfg(c,{briefMode:t.value});render();return}
-    if(f==='news'||f==='newsWeb'||f==='newsPost'){setClientCfg(c,{[f]:t.checked});render();return}
+    if(f==='newsWeb'||f==='newsPost'){setClientCfg(c,{[f]:t.checked});render();return}
+    if(f==='newsFreq'){setClientCfg(c,{newsFreq:t.value,news:t.value!=='off'});render();return}
     if(f==='mediaWords') setClientCfg(c,{mediaWords:t.value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean)});
     if(f==='briefSkip') setClientCfg(c,{briefSkip:t.value.split(/[,;]+/).map(x=>x.trim().replace(/^\/+|\/+$/g,'')).filter(Boolean)});
     if(f==='planFolder') setClientCfg(c,{planFolder:t.value.trim().replace(/^\/+|\/+$/g,'')});
@@ -3049,6 +3052,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
   if(t.dataset.su){S.su[t.dataset.su]=t.value.trim();return}
   if(t.dataset.g==='fortnoxTimeUrl'&&t.value.trim()&&!okFxUrl(t.value)){toast('Länken måste gå till Fortnox (…fortnox.se) och börja med https://.',true);t.value=S.cfg.fortnoxTimeUrl||'';return}
+  if(t.dataset.gc==='newsOn'){S.cfg.newsOff=!t.checked;saveSoon();render();toast(t.checked?'Nyhetshaken är påslagna.':'Nyhetshaken är avstängda för alla kunder.');return}
   if(t.dataset.g){S.cfg[t.dataset.g]=t.value.trim();saveSoon();return}
 });
 document.addEventListener('toggle',e=>{const d=e.target;if(d?.dataset?.bopen!==undefined)S.briefOpen[d.dataset.bopen]=d.open},true);

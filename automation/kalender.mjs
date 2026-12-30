@@ -26,7 +26,7 @@ export const NO_WEB = ['WebSearch', 'WebFetch', ...ALWAYS_OFF], NO_FILES = ['Rea
 const safeName = s => String(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120);
 
 /* Kör Claude Code utan dialog. Bara de verktyg som behövs, och bara inloggningen i miljön (inga andra secrets). */
-export function runClaude({ prompt, cwd, env, tools, disallowed = [], turns = 40, timeoutMs = 20 * 60 * 1000 }) {
+export function runClaude({ prompt, cwd, env, tools, disallowed = [], turns = 40, model = '', timeoutMs = 20 * 60 * 1000 }) {
   return new Promise((resolve, reject) => {
     const childEnv = { PATH: env.PATH || process.env.PATH, HOME: env.HOME || process.env.HOME, TZ: env.TZ || 'Europe/Stockholm' };
     if (env.CLAUDE_CODE_OAUTH_TOKEN) childEnv.CLAUDE_CODE_OAUTH_TOKEN = env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -34,7 +34,7 @@ export function runClaude({ prompt, cwd, env, tools, disallowed = [], turns = 40
     const args = ['-p', prompt, '--output-format', 'json', '--max-turns', String(turns)];
     if (tools.length) args.push('--allowedTools', tools.join(','));
     if (disallowed.length) args.push('--disallowedTools', disallowed.join(','));
-    if (env.CLAUDE_MODEL) args.push('--model', env.CLAUDE_MODEL);
+    if (model || env.CLAUDE_MODEL) args.push('--model', model || env.CLAUDE_MODEL);
     const p = spawn(env.CLAUDE_BIN || 'claude', args, { cwd, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', done = false;
     const timer = setTimeout(() => { if (!done) { p.kill('SIGTERM'); reject(new Error('Claude tog för lång tid')); done = true; } }, timeoutMs);
