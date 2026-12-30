@@ -83,6 +83,7 @@
       id: String(b.id || 'b' + i), type: b.type, name: String(b.name || ''), hours: +b.hours > 0 ? +b.hours : 0,
       months: Object.fromEntries(Object.entries(b.months || {}).filter(([k, v]) => mkOk(k) && v !== '' && v != null && isFinite(+v)).map(([k, v]) => [k, +v])),
       from: mkOk(b.from) ? b.from : '', to: mkOk(b.to) ? b.to : '', projects: (b.projects || []).map(x => String(x).trim()).filter(Boolean),
+      pot: b.type === 'retainer' && +b.pot > 0 ? +b.pot : 0, potName: String(b.potName || ''),
     }));
   }
   const monthBudget = (b, mk) => (b.months && b.months[mk] != null ? b.months[mk] : b.hours);
@@ -575,7 +576,17 @@ Svara bara med underlaget.`;
 
   /* ---------- månadsrapport ---------- */
   /* En rapport per kund och månad. Avsnitten är HTML som går att redigera i Klientdesk och exporteras till Word/PDF. */
-  const REPORT_SECTIONS = [['summary', 'Sammanfattning'], ['time', 'Tid'], ['tasks', 'Genomförda uppgifter'], ['meetings', 'Möten'], ['media', 'Publicitet'], ['next', 'Nästa steg']];
+  const REPORT_SECTIONS = [['summary', 'Sammanfattning'], ['work', 'Genomfört per område'], ['time', 'Tid'], ['split', 'Tidsuppdelning'], ['billing', 'Upparbetad fakturering'], ['tasks', 'Genomförda uppgifter'], ['meetings', 'Möten'], ['media', 'Publicitet'], ['next', 'Nästa steg']];
+  /* Avsnitt som kommer med om kunden inte har valt själv: områden om kunden har sådana, annars genomförda uppgifter;
+     tidsuppdelning och fakturering om kunden har ett timpris. */
+  function reportLayout(c) {
+    const own = Array.isArray(c && c.reportLayout) ? c.reportLayout.filter(x => x && REPORT_SECTIONS.some(([k]) => k === x.id)) : null;
+    if (own && own.length) { const have = new Set(own.map(x => x.id)); return [...own.map(x => ({ id: x.id, on: x.on !== false, title: String(x.title || '') })), ...REPORT_SECTIONS.filter(([k]) => !have.has(k)).map(([id]) => ({ id, on: false, title: '' }))]; }
+    const areas = ((c && c.areas) || []).length > 0, rate = +(c && c.rate) > 0;
+    return REPORT_SECTIONS.map(([id]) => ({ id, title: '', on: id === 'work' ? areas : id === 'tasks' ? !areas : id === 'split' || id === 'billing' ? rate : true }));
+  }
+  const kronor = n => `${Math.round(+n || 0).toLocaleString('sv-SE')} kronor`;
+  const timmar = n => { const v = Math.round((+n || 0) * 100) / 100; return `${String(v).replace('.', ',')} ${v === 1 ? 'timme' : 'timmar'}`; };
   const monthRange = key => { const [y, m] = String(key).split('-').map(Number); return { start: new Date(y, m - 1, 1), end: new Date(y, m, 1) }; };
   const monthLabel = key => { const d = monthRange(key).start; return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`; };
   const shiftMonth = (key, n) => { const d = monthRange(key).start; return monthKey(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
@@ -608,9 +619,39 @@ Svara bara med underlaget.`;
     const meetings = (events || []).slice().sort((a, b) => a.start - b.start).map(e => ({ start: e.start, subject: e.subject }));
     const next = (upcoming || []).filter(e => e.start >= now).sort((a, b) => a.start - b.start).map(e => ({ start: e.start, subject: e.subject }));
     const articles = (media || []).filter(a => inM(a.date)).sort((a, b) => a.date.localeCompare(b.date) || String(a.outlet).localeCompare(String(b.outlet), 'sv'));
+    /* Genomfört per område: kundens områden i ordning, med aktiviteterna som hör dit och månadens klara uppgifter. */
+    const areaList = ((client && client.areas) || []).filter(a => a && a.name);
+    let work = null;
+    if (areaList.length) {
+      const where = new Map(); areaList.forEach((a, i) => (a.activities || []).forEach(x => { if (!where.has(fold(x))) where.set(fold(x), i); }));
+      const groups = areaList.map(a => ({ name: a.name, acts: [] })), other = { name: 'Övrigt', acts: [] };
+      const actOf = (g, name) => { let x = g.acts.find(y => fold(y.name) === fold(name)); if (!x) { x = { name, lines: [] }; g.acts.push(x); } return x; };
+      for (const i of done) { const k = fold(i.activity); actOf(k && where.has(k) ? groups[where.get(k)] : other, i.activity || '').lines.push(i.title); }
+      groups.forEach((g, gi) => g.acts.sort((a, z) => { const o = (areaList[gi].activities || []).map(fold); return o.indexOf(fold(a.name)) - o.indexOf(fold(z.name)); }));
+      work = [...groups, other].filter(g => g.acts.length);
+    }
+    /* Tidsuppdelning per projekt i Fortnox, och fakturering, med kundens timpris. */
+    const rate = +(client && client.rate) || 0;
+    let split = null, billing = null;
+    if (tid && (numbers || []).length) {
+      const mh = monthHours(tid, numbers, month), names = Object.fromEntries(((tid && tid.projects) || []).map(p => [String(p.number), p.name || String(p.number)]));
+      const rows = Object.entries(mh.proj).filter(([, h]) => h > 0).map(([p, h]) => ({ name: names[p] || `Projekt ${p}`, hours: h, kr: h * rate }));
+      const rest = mh.total - rows.reduce((n, x) => n + x.hours, 0);
+      if (rows.length) { if (rest > 0.05) rows.push({ name: 'Övrigt', hours: rest, kr: rest * rate }); split = rows.sort((a, z) => z.hours - a.hours); }
+      const bs = budgetsOf(client), ret = bs.find(b => b.type === 'retainer');
+      if (ret && rate) {
+        const y = month.slice(0, 4), months = []; for (let m = 1; m <= +month.slice(5); m++) months.push(`${y}-${pad(m)}`);
+        const extraOf = mk => { const sp = splitMonth(bs, monthHours(tid, numbers, mk), mk); return Math.max(0, (sp.byId[ret.id] || 0) - monthBudget(ret, mk)); };
+        const ytdH = months.reduce((n, mk) => n + extraOf(mk), 0), curMk = monthKey(now);
+        const share = month === curMk ? (months.length - 1 + workdayShare(now)) / 12 : months.length / 12;
+        const forecastKr = ret.pot && share > 0.05 && share < 1 ? ytdH * rate / share : ret.pot && share >= 1 ? ytdH * rate : null;
+        billing = { year: y, retainerHours: monthBudget(ret, month), retainerKr: monthBudget(ret, month) * rate, extraHours: extraOf(month), extraKr: extraOf(month) * rate,
+          pot: ret.pot, potName: ret.potName || 'Pott för timmar utöver retainern', potUsed: ytdH * rate, potForecast: forecastKr, rate };
+      }
+    }
     const ms = mediaSummary(articles);
     return {
-      client: client.name, month, label: monthLabel(month), audience: audience === 'intern' ? 'intern' : 'kund', time, done, open, meetings, next, articles, media: ms,
+      client: client.name, month, label: monthLabel(month), audience: audience === 'intern' ? 'intern' : 'kund', time, done, open, meetings, next, articles, media: ms, work, split, billing, rate,
       figures: { hours: time && time.has ? Math.round(time.hours * 100) / 100 : null, budget: time ? time.budget : 0, done: done.length, meetings: meetings.length, articles: ms.count, reach: ms.reach, adValue: ms.adValue },
     };
   }
@@ -636,8 +677,35 @@ Svara bara med underlaget.`;
       const sub = [t.budget ? (t.retainer ? `${fH(Math.min(t.mainHours, t.budget))} av ${fH(t.budget)} retainertimmar${t.extra ? `, ${fH(t.extra)} extra att fakturera` : ''}` : t.left < 0 ? `${fH(-t.left)} över månadens ram på ${fH(t.budget)}` : `${fH(t.left)} kvar av månadens ram på ${fH(t.budget)}`) : '', Math.abs(t.charge - t.hours) > 0.05 ? `varav ${fH(t.charge)} debiterbart` : ''].filter(Boolean).join(' · ');
       const agr = (t.agreements || []).map(a => `<p>${esc(a.name)}: ${a.type === 'retainer' ? `${esc(fH(Math.min(a.used, a.budget)))} av ${esc(fH(a.budget))} retainertimmar${a.extra ? `, ${esc(fH(a.extra))} extra att fakturera` : ''}` : a.left < 0 ? `${esc(fH(-a.left))} över ramen på ${esc(fH(a.budget))}` : `${esc(fH(a.used))} av ${esc(fH(a.budget))}`}.</p>`).join('');
       const proj = agr + (t.projects || []).map(p => `<p>${esc(p.name)}: ${esc(fH(p.used))} av ${esc(fH(p.budget))} ${p.from && p.to ? `(${esc(budgetPeriod(p))})` : ''}${p.left < 0 ? `, ${esc(fH(-p.left))} över budget` : `, ${esc(fH(p.left))} kvar`}.</p>`).join('');
+      if (t.retainer && t.budget) {
+        const prose = t.extra > 0.05 ? `Lennox arbete under ${month} översteg månadsretainern med ${timmar(t.extra)}. Överskjutande arbete läggs på ${month}fakturan.`
+          : `Lennox arbete under ${month} låg inom månadsretainern: ${timmar(t.mainHours).replace(/ tim(me|mar)$/, '')} av ${timmar(t.budget)}.`;
+        return `<p>${esc(prose)}</p>` + proj + (d.audience === 'intern' ? tblHtml(['Person', 'Timmar'], [...t.users.map(u => [esc(u.name), esc(fH(u.hours))]), ['<strong>Totalt</strong>', `<strong>${esc(fH(t.hours))}</strong>`]], [1]) : '');
+      }
       return `<p><strong>${esc(fH(t.hours))}</strong> rapporterat${sub ? ' · ' + esc(sub) : ''}.</p>` + proj +
         (d.audience === 'intern' ? tblHtml(['Person', 'Timmar'], [...t.users.map(u => [esc(u.name), esc(fH(u.hours))]), ['<strong>Totalt</strong>', `<strong>${esc(fH(t.hours))}</strong>`]], [1]) : '');
+    }
+    if (id === 'work') {
+      if (!d.work) return '<p>Lägg in kundens områden och aktiviteter under Inställningar → Kunder → Månadsrapport.</p>';
+      if (!d.work.length) return '<p>Inga uppgifter markerades som klara under månaden.</p>';
+      return d.work.map(g => `<h3>${esc(g.name)}</h3>` + g.acts.map(a => `<p>${a.name ? `<strong>${esc(a.name)}</strong><br>` : ''}${a.lines.map(esc).join('<br>')}</p>`).join('')).join('');
+    }
+    if (id === 'split') {
+      if (!d.split) return '<p>Tiden delas upp när det finns tid rapporterad på projekt i Fortnox.</p>';
+      if (!d.rate) return d.split.map(x => `<p>${esc(x.name)}: ${esc(fH(x.hours))}</p>`).join('');
+      return d.split.map(x => `<p>${esc(x.name)}: ${esc(kronor(x.kr))} exklusive moms${d.audience === 'intern' ? ` (${esc(fH(x.hours))})` : ''}</p>`).join('');
+    }
+    if (id === 'billing') {
+      const b = d.billing;
+      if (!b) return '<p>Fyll i kundens timpris och en retainer under Inställningar → Kunder → Tid.</p>';
+      let h = `<p><strong>Retainerarbete:</strong> Lennox har fakturerat ${esc(timmar(b.retainerHours))} för ${esc(month)} månad motsvarande ${esc(kronor(b.retainerKr))} exklusive moms.${b.extraHours > 0.05 ? ` Därutöver ${esc(timmar(b.extraHours))} motsvarande ${esc(kronor(b.extraKr))} exklusive moms.` : ''}</p>`;
+      if (b.pot) {
+        const left = b.pot - b.potUsed, round = n => Math.round(n / 5000) * 5000;
+        const fc = b.potForecast == null ? '' : b.potForecast > b.pot * 1.01 ? ` I dagsläget pekar prognosen på att årsbudgeten överskrids med runt ${kronor(round(b.potForecast - b.pot))}.` : left >= 0 ? ` I dagsläget pekar prognosen på att runt ${kronor(round(b.pot - b.potForecast))} återstår vid årets slut.` : '';
+        h += b.potUsed < 1 ? `<p><strong>${esc(b.potName)}</strong> (${esc(kronor(b.pot))} exklusive moms): potten har inte använts under ${esc(b.year)}.</p>`
+          : `<p><strong>${esc(b.potName)}</strong> (${esc(kronor(b.pot))} exklusive moms): totalt har ${esc(kronor(b.potUsed))} använts under ${esc(b.year)}.${left < 0 && !(b.potForecast > b.pot * 1.01) ? ` Det är ${esc(kronor(-left))} mer än årsbudgeten.` : ''}${esc(fc)}</p>`;
+      }
+      return h;
     }
     if (id === 'tasks') {
       if (!d.done.length) return '<p>Inga uppgifter markerades som klara under månaden.</p>';
@@ -668,8 +736,11 @@ Svara bara med underlaget.`;
     }
     return '<p></p>';
   }
-  function reportSections(d) {
-    return REPORT_SECTIONS.map(([id, title]) => ({ id, title, html: reportSection(id, d), auto: true, edited: false, hidden: id === 'time' && !d.time }));
+  /* layout: reportLayout(kunden). Utan layout: alla standardavsnitt, som förut. */
+  function reportSections(d, layout) {
+    const def = Object.fromEntries(REPORT_SECTIONS), year = String(d.month || '').slice(0, 4);
+    const list = layout || REPORT_SECTIONS.filter(([k]) => !['work', 'split', 'billing'].includes(k)).map(([id]) => ({ id, on: true, title: '' }));
+    return list.filter(x => x.on).map(({ id, title }) => ({ id, title: title || (id === 'billing' ? `${def[id]} ${year}` : def[id]), html: reportSection(id, d), auto: true, edited: false, hidden: id === 'time' && !d.time }));
   }
   /* Data till en egen Word-mall (docxtemplater). Fälten beskrivs i TEMPLATE_FIELDS, i exempelmallen och i README.
      text(html) gör om ett avsnitt till ren text med radbrytningar. */
@@ -678,19 +749,22 @@ Svara bara med underlaget.`;
       ['sammanfattning', 'Avsnittet Sammanfattning'], ['tid_text', 'Avsnittet Tid'], ['uppgifter_text', 'Avsnittet Genomförda uppgifter'], ['möten_text', 'Avsnittet Möten'], ['publicitet_text', 'Avsnittet Publicitet'], ['nästa_steg', 'Avsnittet Nästa steg']]],
     ['Siffror', [['timmar', 'Rapporterad tid i månaden'], ['budget', 'Månadens timmar eller retainer'], ['kvar', 'Tid kvar av månadens timmar'], ['över', 'Tid över månadens timmar'], ['extra_timmar', 'Extra timmar att fakturera (retainer)'],
       ['antal_uppgifter', 'Genomförda uppgifter'], ['antal_möten', 'Möten'], ['antal_artiklar', 'Artiklar'], ['räckvidd_totalt', 'Sammanlagd räckvidd'], ['annonsvärde_totalt', 'Sammanlagt annonsvärde']]],
-    ['Listor (upprepas per rad)', [['#avsnitt', 'Alla avsnitt som inte är dolda: {rubrik} {text}'], ['#uppgifter', 'Genomförda uppgifter: {titel} {ansvarig} {aktivitet} {klar}'], ['#pågående', 'Pågående uppgifter: {titel} {ansvarig} {senast}'],
+    ['Fakturering', [['timpris', 'Kundens timpris'], ['retainer_timmar', 'Retainerns timmar'], ['retainer_kronor', 'Retainern i kronor'], ['pott_namn', 'Namnet på årspotten'], ['pott', 'Årspotten'], ['pott_använt', 'Använt av potten i år'], ['pott_prognos', 'Prognos för potten vid årets slut'], ['år', 'Året'], ['datum', 'Dagens datum'],
+      ['genomfört_text', 'Avsnittet Genomfört per område'], ['tidsuppdelning_text', 'Avsnittet Tidsuppdelning'], ['tidrapport', 'Avsnittet Tid'], ['fakturering', 'Avsnittet Upparbetad fakturering']]],
+    ['Listor (upprepas per rad)', [['#områden', 'Områden: {namn} och inuti {#aktiviteter}{namn} {text}{/aktiviteter}'], ['#tidsuppdelning', 'Tid per projekt: {namn} {kronor} {timmar}'], ['#egna_avsnitt', 'Avsnitt du har lagt till själv: {rubrik} {text}, eller stycke för stycke med {#stycken}'], ['#avsnitt', 'Alla avsnitt som inte är dolda: {rubrik} {text}, eller {#stycken}'], ['#stycken', 'Stycke för stycke: {fet} är fetstil först i stycket, {text} resten, {#punkt}…{/punkt} för listpunkter'], ['#tidrapport_stycken', 'Avsnittet Tid, stycke för stycke'], ['#fakturering_stycken', 'Avsnittet Upparbetad fakturering, stycke för stycke'], ['#uppgifter', 'Genomförda uppgifter: {titel} {ansvarig} {aktivitet} {klar}'], ['#pågående', 'Pågående uppgifter: {titel} {ansvarig} {senast}'],
       ['#möten', 'Månadens möten: {datum} {ämne}'], ['#kommande_möten', 'Inplanerade möten: {datum} {ämne}'], ['#artiklar', 'Artiklar: {datum} {medium} {typ} {rubrik} {skribent} {räckvidd} {annonsvärde} {länk}'],
       ['#projekt', 'Avtal och projektbudgetar utöver det första: {namn} {använt} {budget} {kvar} {period}'], ['#personer', 'Tid per person, bara i interna rapporter: {namn} {timmar}']]],
     ['Villkor', [['#intern', 'Text som bara kommer med i interna rapporter, avslutas med {/intern}'], ['^intern', 'Text som bara kommer med i rapporter till kund, avslutas med {/intern}']]],
   ];
-  function reportTemplateData({ report, data, text = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }) {
+  function reportTemplateData({ report, data, areas = null, text = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), paras = h => text(h).split('\n').filter(Boolean).map(x => ({ fet: '', text: x, punkt: false })) }) {
     const r = report || {}, d = data || {}, t = d.time, intern = (r.audience || d.audience) === 'intern';
     const sec = id => { const x = (r.sections || []).find(s => s.id === id); return x && !x.hidden ? text(x.html) : ''; };
+    const secP = id => { const x = (r.sections || []).find(s => s.id === id); return x && !x.hidden ? paras(x.html) : []; };
     const dt = v => (v ? fD(v instanceof Date ? v : new Date(v)) : '');
     return {
       kund: r.client || d.client || '', månad: d.label || (r.month ? monthLabel(r.month) : ''), titel: r.title || '', intern, rapporttyp: intern ? 'Intern rapport' : 'Rapport till kund', skapad_av: r.createdBy || '',
       sammanfattning: sec('summary'), tid_text: sec('time'), uppgifter_text: sec('tasks'), möten_text: sec('meetings'), publicitet_text: sec('media'), nästa_steg: sec('next'),
-      avsnitt: (r.sections || []).filter(s => !s.hidden).map(s => ({ rubrik: s.title, text: text(s.html) })),
+      avsnitt: (r.sections || []).filter(s => !s.hidden).map(s => ({ rubrik: s.title, text: text(s.html), stycken: paras(s.html) })),
       timmar: t && t.has ? fH(t.hours) : '', budget: t && t.budget ? fH(t.budget) : '', kvar: t && t.budget && t.left >= 0 ? fH(t.left) : '', över: t && t.budget && t.left < 0 ? fH(-t.left) : '', extra_timmar: t && t.extra ? fH(t.extra) : '',
       personer: intern && t ? t.users.map(u => ({ namn: u.name, timmar: fH(u.hours) })) : [],
       projekt: t ? [...(t.agreements || []).map(a => ({ namn: a.name, använt: fH(a.used), budget: fH(a.budget), kvar: fH(Math.max(0, a.left)), period: 'per månad' })),
@@ -702,6 +776,14 @@ Svara bara med underlaget.`;
       artiklar: (d.articles || []).map(a => ({ datum: a.date ? fDM(pYmd(a.date)) : '', medium: a.outlet || '', typ: a.type || '', rubrik: a.title || '', skribent: a.byline || '', räckvidd: a.reach ? fReach(a.reach) : '', annonsvärde: a.adValue ? fKr(a.adValue) : '', länk: /^https?:\/\//i.test(a.url || '') ? a.url : '' })),
       antal_uppgifter: String((d.done || []).length), antal_möten: String((d.meetings || []).length), antal_artiklar: String((d.media && d.media.count) || 0),
       räckvidd_totalt: d.media && d.media.reach ? fReach(d.media.reach) : '', annonsvärde_totalt: d.media && d.media.adValue ? fKr(d.media.adValue) : '',
+      år: String(r.month || d.month || '').slice(0, 4), datum: ymd(new Date()), timpris: d.rate ? kronor(d.rate) : '',
+      genomfört_text: sec('work'), tidsuppdelning_text: sec('split'), tidrapport: sec('time'), fakturering: sec('billing'), tidrapport_stycken: secP('time'), fakturering_stycken: secP('billing'),
+      områden: (areas || (d.work || []).map(g => ({ name: g.name, acts: g.acts.map(a => ({ name: a.name, text: a.lines.join('\n') })) }))).map(g => ({ namn: g.name, aktiviteter: g.acts.map(a => ({ namn: a.name, text: a.text })) })),
+      tidsuppdelning: (d.split || []).map(x => ({ namn: x.name, timmar: fH(x.hours), kronor: d.rate ? kronor(x.kr) : '' })),
+      retainer_timmar: d.billing ? fH(d.billing.retainerHours) : '', retainer_kronor: d.billing ? kronor(d.billing.retainerKr) : '',
+      pott_namn: d.billing && d.billing.pot ? d.billing.potName : '', pott: d.billing && d.billing.pot ? kronor(d.billing.pot) : '', pott_använt: d.billing && d.billing.pot ? kronor(d.billing.potUsed) : '',
+      pott_prognos: d.billing && d.billing.potForecast != null ? kronor(d.billing.potForecast) : '',
+      egna_avsnitt: (r.sections || []).filter(x => !x.hidden && !x.auto).map(x => ({ rubrik: x.title, text: text(x.html), stycken: paras(x.html) })),
     };
   }
   /* Nyckeltal överst i rapporten; ett tal visas bara om avsnittet det hör till visas. */
@@ -948,7 +1030,7 @@ Svara bara med underlaget.`;
     monthKey, monthName, fH, workdayShare, fortnoxNumbers, timeSummary, timeLine, upcomingExternal, BUDGET_TYPES, budgetsOf, budgetSummary, monthsBetween, budgetPeriod, fMk,
     MEDIA_TYPES, MEDIA_COLUMNS, MEDIA_SELECT, mediaListName, mediaType, mediaFields, fromMediaFields, fNum, fReach, fKr, mediaSummary, mediaCard, cleanByline, clientOfAny, reachLookup, reachOwn, reachSet, ownerNames, ownerEmails, ownerText, andList, setOwners,
     CAL_KINDS, CAL_STORED, EXT_TYPES, CAL_STATUS, CAL_COLUMNS, CAL_SELECT, CAL_FORMAT, calListName, calKind, kindOf, extType, calKey, calSame, calFields, fromCalFields, calPrompt, briefPrompt, briefUpdatePrompt, parseBriefJson, lineDiff, briefSkip, BRIEF_TEMPLATE, textHash, briefEntry, effectiveBrief, cleanBrief, likedExternal, parseCalJson, parseIcs, feedMatch,
-    REPORT_SECTIONS, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures, TEMPLATE_FIELDS, reportTemplateData,
+    REPORT_SECTIONS, reportLayout, kronor, timmar, monthRange, monthLabel, shiftMonth, reportFileName, reportDocName, reportData, reportSection, reportSections, reportFigures, TEMPLATE_FIELDS, reportTemplateData,
     FEED_TYPES, feedType, clientWords, mentions, newsPrompt, parseNewsJson, newsCard, NEWS_FREQ, newsFreqOf, newsSlot, newsWebPerWeek, newsWhen, newsWebOf,
     fold, slug, esc, md, cleanName, fill, clientOf, agendaName, agendaModel, agendaDoc, updateModel, updateHtml, updateCard, webhookPayload, okWebhook,
     INT_NAME, INT_SLUG, domainOf, internalDomains, isInternalMeeting, hasCategory,

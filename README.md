@@ -295,6 +295,7 @@ Under **Månadsrapporter** i menyn ser du kunderna för en månad, och varje kun
    - **Möten**: kundens möten i kalendern under månaden.
    - **Publicitet**: antal artiklar, räckvidd och annonsvärde, per kampanj och per artikel med medium och journalist.
    - **Nästa steg**: öppna uppgifter och möten som är inplanerade de närmaste 30 dagarna.
+   - För kunder med områden och timpris finns också **Genomfört per område**, **Tidsuppdelning** och **Upparbetad fakturering** (se nedan).
 2. **Redigera** genom att klicka i texten. Rubriker, tabeller och listor går att ändra, och verktygsraden har fet, kursiv, mellanrubrik och listor. Avsnitt kan döljas, och du kan lägga till egna avsnitt. Allt sparas automatiskt i SharePoint, så kollegor ser samma rapport.
 3. **Uppdatera siffror** hämtar om allt till de avsnitt du inte har ändrat. **Hämta om** på ett avsnitt bygger om just det avsnittet.
 4. **Word** laddar ner en .docx och **PDF** öppnar utskrift där du väljer *Spara som PDF*. Med en egen Word-mall fylls mallen i, och PDF:en görs av SharePoint.
@@ -302,12 +303,23 @@ Under **Månadsrapporter** i menyn ser du kunderna för en månad, och varje kun
 
 **Internt bruk eller till kunden.** Under Inställningar → Kunder → **Månadsrapport** väljer du vem rapporten är för. *Till kunden* (standard) tar inte med tid per person och markerar inte försenade uppgifter. *Internt bruk* tar med båda och märks *Intern månadsrapport*, också i sidfoten i Word. Valet gäller nya rapporter.
 
+**Rapporter som kundens egen.** Under Inställningar → Kunder kan rapporten byggas som de rapporter ni redan skickar, till exempel LF Forskningsstiftelses:
+- **Timpris** (fliken Tid): kronor per timme exklusive moms. Används för tid och fakturering i kronor.
+- **Årspott** på en retainer (fliken Tid): en pott i kronor för timmar utöver retainern, per kalenderår, med eget namn, till exempel *Pott för arbetsanhopningar*. Extra timmar räknas mot potten från januari.
+- **Områden** (fliken Månadsrapport): till exempel *Proaktiv kommunikation*, *Evenemang* och *Strategisk utveckling*, med kundens aktiviteter under. Avsnittet *Genomfört per område* listar månadens klara uppgifter under sitt område med aktiviteten som underrubrik. Uppgifter vars aktivitet inte hör till något område hamnar under *Övrigt*.
+- **Avsnitt i rapporten**: vilka avsnitt som kommer med, i vilken ordning och med vilka rubriker, till exempel *Tid* som *Tidrapport*.
+- **Tidsuppdelning** visar kronor per projekt i Fortnox (timmar gånger timpris), och tid som inte hör till ett projekt som *Övrigt*. I interna rapporter står timmarna med.
+- **Upparbetad fakturering** visar retainerns timmar och kronor för månaden, extra timmar, hur mycket av årspotten som har använts och en prognos för året (avrundad till 5 000 kronor). Prognosen räknar på takten hittills i år.
+- **Följ med nästa månad**: ett avsnitt du har lagt till själv, till exempel *Projektledning och allmänt*, kan markeras så att det kopieras till nästa månads rapport, på samma ställe.
+
 **Egna Word-mallar.** Klientdesk har en egen layout, men ni kan ladda upp en Word-mall som fylls i automatiskt:
 - **Lennox standardmall** laddas upp under Inställningar → Dagordningar och rapporter och gäller alla kunder som inte har en egen.
 - **Egen mall för kunden** väljs under kundens Månadsrapport.
 - Börja med **Ladda ner exempelmall**: en Word-fil med alla delar på plats. Ändra typsnitt, färger, logotyp och ordning i Word och ladda upp den. **Testa mallen med den här månaden** fyller i den direkt.
 - Fälten skrivs inom klammerparenteser, till exempel `{kund}`, `{månad}`, `{sammanfattning}` och `{nästa_steg}`. Listor upprepas per rad med `{#uppgifter}`…`{/uppgifter}`, gärna i en tabellrad. `{#intern}`…`{/intern}` kommer bara med i interna rapporter och `{^intern}`…`{/intern}` bara i rapporter till kund. Alla fält står under *Fält du kan använda i en egen mall* i inställningarna.
 - Texten i avsnitten kommer från rapporten i Klientdesk, så det du skriver där hamnar i mallen. Mallen får ren text; formatering som fetstil kommer från mallen.
+- Vill du ha avsnitt stycke för stycke, med listpunkter och fetstil i början av ett stycke (som *Retainerarbete:*), använd `{#stycken}`: `{fet}` är fetstil i början av stycket och `{text}` resten, och `{#punkt}`…`{/punkt}` gäller listpunkter. Det finns för egna avsnitt (`{#egna_avsnitt}`), alla avsnitt (`{#avsnitt}`) och som `{#tidrapport_stycken}` och `{#fakturering_stycken}`.
+- `{#områden}{namn}{#aktiviteter}{namn} {text}{/aktiviteter}{/områden}` ger *Genomfört per område* som det står i rapporten efter dina ändringar: en rubrik är ett område och fetstil först i ett stycke är en aktivitet. `{#tidsuppdelning}{namn}: {kronor} exklusive moms{/tidsuppdelning}` ger tidsuppdelningen.
 - Mallarna sparas i `_klientdesk/mallar`. Har mallen fel, till exempel en klammerparentes som inte stängs, säger Klientdesk till när den laddas upp.
 
 Bra att veta:
