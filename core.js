@@ -749,14 +749,14 @@ Svara bara med underlaget.`;
       ['sammanfattning', 'Avsnittet Sammanfattning'], ['tid_text', 'Avsnittet Tid'], ['uppgifter_text', 'Avsnittet Genomförda uppgifter'], ['möten_text', 'Avsnittet Möten'], ['publicitet_text', 'Avsnittet Publicitet'], ['nästa_steg', 'Avsnittet Nästa steg']]],
     ['Siffror', [['timmar', 'Rapporterad tid i månaden'], ['budget', 'Månadens timmar eller retainer'], ['kvar', 'Tid kvar av månadens timmar'], ['över', 'Tid över månadens timmar'], ['extra_timmar', 'Extra timmar att fakturera (retainer)'],
       ['antal_uppgifter', 'Genomförda uppgifter'], ['antal_möten', 'Möten'], ['antal_artiklar', 'Artiklar'], ['räckvidd_totalt', 'Sammanlagd räckvidd'], ['annonsvärde_totalt', 'Sammanlagt annonsvärde']]],
-    ['Fakturering', [['timpris', 'Kundens timpris'], ['retainer_timmar', 'Retainerns timmar'], ['retainer_kronor', 'Retainern i kronor'], ['pott_namn', 'Namnet på årspotten'], ['pott', 'Årspotten'], ['pott_använt', 'Använt av potten i år'], ['pott_prognos', 'Prognos för potten vid årets slut'], ['år', 'Året'], ['datum', 'Dagens datum'],
+    ['Fakturering', [['timpris', 'Kundens timpris'], ['retainer_timmar', 'Retainerns timmar'], ['retainer_kronor', 'Retainern i kronor'], ['pott_namn', 'Namnet på årspotten'], ['pott', 'Årspotten'], ['pott_använt', 'Använt av potten i år'], ['pott_prognos', 'Prognos för potten vid årets slut'], ['år', 'Året'], ['datum', 'Dagens datum, 2026-12-30'], ['datum_text', 'Dagens datum, 30 december 2026'], ['månad_stor', 'Månaden med stor bokstav, December 2026'],
       ['genomfört_text', 'Avsnittet Genomfört per område'], ['tidsuppdelning_text', 'Avsnittet Tidsuppdelning'], ['tidrapport', 'Avsnittet Tid'], ['fakturering', 'Avsnittet Upparbetad fakturering']]],
-    ['Listor (upprepas per rad)', [['#områden', 'Områden: {namn} och inuti {#aktiviteter}{namn} {text}{/aktiviteter}'], ['#tidsuppdelning', 'Tid per projekt: {namn} {kronor} {timmar}'], ['#egna_avsnitt', 'Avsnitt du har lagt till själv: {rubrik} {text}, eller stycke för stycke med {#stycken}'], ['#avsnitt', 'Alla avsnitt som inte är dolda: {rubrik} {text}, eller {#stycken}'], ['#stycken', 'Stycke för stycke: {fet} är fetstil först i stycket, {text} resten, {#punkt}…{/punkt} för listpunkter'], ['#tidrapport_stycken', 'Avsnittet Tid, stycke för stycke'], ['#fakturering_stycken', 'Avsnittet Upparbetad fakturering, stycke för stycke'], ['#uppgifter', 'Genomförda uppgifter: {titel} {ansvarig} {aktivitet} {klar}'], ['#pågående', 'Pågående uppgifter: {titel} {ansvarig} {senast}'],
+    ['Listor (upprepas per rad)', [['#områden', 'Områden: {namn} och inuti {#aktiviteter}{namn} {text}{/aktiviteter}'], ['#tidsuppdelning', 'Tid per projekt: {namn} {kronor} {timmar}'], ['#egna_avsnitt', 'Avsnitt du har lagt till själv: {rubrik} {text}, eller stycke för stycke med {#stycken}'], ['#avsnitt', 'Alla avsnitt som inte är dolda: {rubrik} {text}, eller {#stycken}'], ['@innehåll', 'Inne i {#avsnitt} eller {#egna_avsnitt}: avsnittet som det står i rapporten, med mallens rubriker, listor och tabeller. Ensamt i ett stycke'], ['#stycken', 'Stycke för stycke: {fet} är fetstil först i stycket, {text} resten, {#punkt}…{/punkt} för listpunkter'], ['#tidrapport_stycken', 'Avsnittet Tid, stycke för stycke'], ['#fakturering_stycken', 'Avsnittet Upparbetad fakturering, stycke för stycke'], ['#uppgifter', 'Genomförda uppgifter: {titel} {ansvarig} {aktivitet} {klar}'], ['#pågående', 'Pågående uppgifter: {titel} {ansvarig} {senast}'],
       ['#möten', 'Månadens möten: {datum} {ämne}'], ['#kommande_möten', 'Inplanerade möten: {datum} {ämne}'], ['#artiklar', 'Artiklar: {datum} {medium} {typ} {rubrik} {skribent} {räckvidd} {annonsvärde} {länk}'],
       ['#projekt', 'Avtal och projektbudgetar utöver det första: {namn} {använt} {budget} {kvar} {period}'], ['#personer', 'Tid per person, bara i interna rapporter: {namn} {timmar}']]],
     ['Villkor', [['#intern', 'Text som bara kommer med i interna rapporter, avslutas med {/intern}'], ['^intern', 'Text som bara kommer med i rapporter till kund, avslutas med {/intern}']]],
   ];
-  function reportTemplateData({ report, data, areas = null, text = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), paras = h => text(h).split('\n').filter(Boolean).map(x => ({ fet: '', text: x, punkt: false })) }) {
+  function reportTemplateData({ report, data, areas = null, text = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), paras = h => text(h).split('\n').filter(Boolean).map(x => ({ fet: '', text: x, punkt: false })), ooxml = () => '' }) {
     const r = report || {}, d = data || {}, t = d.time, intern = (r.audience || d.audience) === 'intern';
     const sec = id => { const x = (r.sections || []).find(s => s.id === id); return x && !x.hidden ? text(x.html) : ''; };
     const secP = id => { const x = (r.sections || []).find(s => s.id === id); return x && !x.hidden ? paras(x.html) : []; };
@@ -764,7 +764,7 @@ Svara bara med underlaget.`;
     return {
       kund: r.client || d.client || '', månad: d.label || (r.month ? monthLabel(r.month) : ''), titel: r.title || '', intern, rapporttyp: intern ? 'Intern rapport' : 'Rapport till kund', skapad_av: r.createdBy || '',
       sammanfattning: sec('summary'), tid_text: sec('time'), uppgifter_text: sec('tasks'), möten_text: sec('meetings'), publicitet_text: sec('media'), nästa_steg: sec('next'),
-      avsnitt: (r.sections || []).filter(s => !s.hidden).map(s => ({ rubrik: s.title, text: text(s.html), stycken: paras(s.html) })),
+      avsnitt: (r.sections || []).filter(s => !s.hidden).map(s => ({ rubrik: s.title, text: text(s.html), stycken: paras(s.html), innehåll: ooxml(s.html) })),
       timmar: t && t.has ? fH(t.hours) : '', budget: t && t.budget ? fH(t.budget) : '', kvar: t && t.budget && t.left >= 0 ? fH(t.left) : '', över: t && t.budget && t.left < 0 ? fH(-t.left) : '', extra_timmar: t && t.extra ? fH(t.extra) : '',
       personer: intern && t ? t.users.map(u => ({ namn: u.name, timmar: fH(u.hours) })) : [],
       projekt: t ? [...(t.agreements || []).map(a => ({ namn: a.name, använt: fH(a.used), budget: fH(a.budget), kvar: fH(Math.max(0, a.left)), period: 'per månad' })),
@@ -783,7 +783,9 @@ Svara bara med underlaget.`;
       retainer_timmar: d.billing ? fH(d.billing.retainerHours) : '', retainer_kronor: d.billing ? kronor(d.billing.retainerKr) : '',
       pott_namn: d.billing && d.billing.pot ? d.billing.potName : '', pott: d.billing && d.billing.pot ? kronor(d.billing.pot) : '', pott_använt: d.billing && d.billing.pot ? kronor(d.billing.potUsed) : '',
       pott_prognos: d.billing && d.billing.potForecast != null ? kronor(d.billing.potForecast) : '',
-      egna_avsnitt: (r.sections || []).filter(x => !x.hidden && !x.auto).map(x => ({ rubrik: x.title, text: text(x.html), stycken: paras(x.html) })),
+      egna_avsnitt: (r.sections || []).filter(x => !x.hidden && !x.auto).map(x => ({ rubrik: x.title, text: text(x.html), stycken: paras(x.html), innehåll: ooxml(x.html) })),
+      datum_text: (n => `${n.getDate()} ${MONTHS_LONG[n.getMonth()]} ${n.getFullYear()}`)(new Date()),
+      månad_stor: (l => l.charAt(0).toUpperCase() + l.slice(1))(d.label || (r.month ? monthLabel(r.month) : '')),
     };
   }
   /* Nyckeltal överst i rapporten; ett tal visas bara om avsnittet det hör till visas. */

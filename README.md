@@ -313,12 +313,13 @@ Under **Månadsrapporter** i menyn ser du kunderna för en månad, och varje kun
 - **Följ med nästa månad**: ett avsnitt du har lagt till själv, till exempel *Projektledning och allmänt*, kan markeras så att det kopieras till nästa månads rapport, på samma ställe.
 
 **Egna Word-mallar.** Klientdesk har en egen layout, men ni kan ladda upp en Word-mall som fylls i automatiskt:
-- **Lennox standardmall** laddas upp under Inställningar → Dagordningar och rapporter och gäller alla kunder som inte har en egen.
+- **Lennox standardmall** laddas upp under Inställningar → Dagordningar och rapporter och gäller alla kunder som inte har en egen. Ladda upp Lennox Word-mall (`.dotx`) som den är. Har mallen inga fält bygger Klientdesk rapporten av den: etikett, kundens namn som rubrik, månaden som underrubrik och sedan rapportens avsnitt med mallens rubriker, punktlistor, tabellstil och länkar. Datumväljaren i sidhuvudet får dagens datum.
 - **Egen mall för kunden** väljs under kundens Månadsrapport.
 - Börja med **Ladda ner exempelmall**: en Word-fil med alla delar på plats. Ändra typsnitt, färger, logotyp och ordning i Word och ladda upp den. **Testa mallen med den här månaden** fyller i den direkt.
 - Fälten skrivs inom klammerparenteser, till exempel `{kund}`, `{månad}`, `{sammanfattning}` och `{nästa_steg}`. Listor upprepas per rad med `{#uppgifter}`…`{/uppgifter}`, gärna i en tabellrad. `{#intern}`…`{/intern}` kommer bara med i interna rapporter och `{^intern}`…`{/intern}` bara i rapporter till kund. Alla fält står under *Fält du kan använda i en egen mall* i inställningarna.
 - Texten i avsnitten kommer från rapporten i Klientdesk, så det du skriver där hamnar i mallen. Mallen får ren text; formatering som fetstil kommer från mallen.
 - Vill du ha avsnitt stycke för stycke, med listpunkter och fetstil i början av ett stycke (som *Retainerarbete:*), använd `{#stycken}`: `{fet}` är fetstil i början av stycket och `{text}` resten, och `{#punkt}`…`{/punkt}` gäller listpunkter. Det finns för egna avsnitt (`{#egna_avsnitt}`), alla avsnitt (`{#avsnitt}`) och som `{#tidrapport_stycken}` och `{#fakturering_stycken}`.
+- `{@innehåll}` inne i `{#avsnitt}` eller `{#egna_avsnitt}` ger avsnittet som det står i rapporten, med mallens stilar för rubriker (*Rubrik 2* och *3*), listor (*Punktlista*, *Numrerad lista*), tabeller (mallens egen tabellstil) och länkar. Fältet ska stå ensamt i ett stycke.
 - `{#områden}{namn}{#aktiviteter}{namn} {text}{/aktiviteter}{/områden}` ger *Genomfört per område* som det står i rapporten efter dina ändringar: en rubrik är ett område och fetstil först i ett stycke är en aktivitet. `{#tidsuppdelning}{namn}: {kronor} exklusive moms{/tidsuppdelning}` ger tidsuppdelningen.
 - Mallarna sparas i `_klientdesk/mallar`. Har mallen fel, till exempel en klammerparentes som inte stängs, säger Klientdesk till när den laddas upp.
 

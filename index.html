@@ -2133,17 +2133,96 @@ function parseWork(h){
   }
   return out.filter(a=>a.name||a.acts.some(x=>x.lines.length)).map(a=>({name:a.name,acts:a.acts.filter(x=>x.name||x.lines.length).map(x=>({name:x.name,text:x.lines.join('\n')}))}));
 }
+/* Mallens stilar, så att avsnitten får mallens rubriker, listor, tabeller och länkar. Stilarna hittas på sina inbyggda namn (heading 1, List Bullet …), som Word skriver på engelska oavsett språk. */
+function templateStyles(zip){
+  const xml=zip.file('word/styles.xml')?.asText()||'', by={};
+  for(const m of xml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)){const id=/w:styleId="([^"]+)"/.exec(m[1])?.[1],type=/w:type="([^"]+)"/.exec(m[1])?.[1],name=/<w:name w:val="([^"]+)"/.exec(m[2])?.[1];if(id&&name&&!by[name.toLowerCase()])by[name.toLowerCase()]={id,type,custom:/w:customStyle="(1|true)"/.test(m[1])}}
+  const p=n=>by[n]?.type==='paragraph'?by[n].id:'';
+  const tbls=Object.entries(by).filter(([n,x])=>x.type==='table'&&n!=='normal table'&&n!=='table normal');
+  const tbl=(tbls.find(([,x])=>x.custom)||tbls.find(([n])=>n!=='table grid')||tbls[0]||[])[1]?.id||'';
+  const doc=zip.file('word/document.xml')?.asText()||'', sect=[...doc.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].pop()?.[0]||'';
+  const num=re=>+(re.exec(sect)?.[1]||0), width=num(/<w:pgSz [^>]*w:w="(\d+)"/)-num(/<w:pgMar [^>]*w:left="(\d+)"/)-num(/<w:pgMar [^>]*w:right="(\d+)"/);
+  return {title:p('title'),subtitle:p('subtitle'),h1:p('heading 1'),h2:p('heading 2'),h3:p('heading 3'),bul:p('list bullet'),bul2:p('list bullet 2'),num:p('list number'),num2:p('list number 2'),
+    label:p('etikett')||p('label'),link:by['hyperlink']?.type==='character'?by['hyperlink'].id:'',table:tbl,width:width>2000?width:9070};
+}
+/* Ett avsnitt (rensad HTML) som Word-stycken med mallens stilar, för {@innehåll}. Bara text och struktur, aldrig rå HTML. */
+function htmlToOoxml(h,st){
+  const body=new DOMParser().parseFromString(safeHtml(h||''),'text/html').body, out=[];
+  const X=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const rpr=f=>{let r='';if(f.a&&st.link)r+=`<w:rStyle w:val="${st.link}"/>`;if(f.b)r+='<w:b/><w:bCs/>';if(f.i)r+='<w:i/><w:iCs/>';if(f.a&&!st.link)r+='<w:color w:val="0563C1"/>';if(f.u||(f.a&&!st.link))r+='<w:u w:val="single"/>';return r?`<w:rPr>${r}</w:rPr>`:''};
+  const BLOCK=/^(P|DIV|UL|OL|TABLE|H3|H4)$/;
+  const runs=(nodes,f={})=>{let o='';for(const k of nodes){
+    if(k.nodeType===3){const t=k.textContent.replace(/[ \t\r\n]+/g,' ');if(t)o+=`<w:r>${rpr(f)}<w:t xml:space="preserve">${X(t)}</w:t></w:r>`;continue}
+    if(k.nodeType!==1||BLOCK.test(k.tagName))continue;
+    if(k.tagName==='BR'){o+='<w:r><w:br/></w:r>';continue}
+    const g={...f};if(/^(B|STRONG)$/.test(k.tagName))g.b=1;if(/^(I|EM)$/.test(k.tagName))g.i=1;if(k.tagName==='U')g.u=1;
+    const href=k.tagName==='A'?(k.getAttribute('href')||'').trim().replace(/["\\\s]/g,''):'';
+    if(/^(https?:|mailto:)/i.test(href)){o+=`<w:fldSimple w:instr=" HYPERLINK &quot;${X(href)}&quot; ">${runs(k.childNodes,{...g,a:1})}</w:fldSimple>`;continue}
+    o+=runs(k.childNodes,g)}return o};
+  const para=(inner,style,ppr='')=>{if(inner||style)out.push(`<w:p><w:pPr>${style?`<w:pStyle w:val="${style}"/>`:''}${ppr}</w:pPr>${inner}</w:p>`)};
+  const own=el=>{let o=runs(el.childNodes);for(const c of el.children)if(/^(P|DIV)$/.test(c.tagName)){const r=runs(c.childNodes);if(r)o+=(o?'<w:r><w:br/></w:r>':'')+r}return o};
+  const list=(el,lvl)=>{let n=0;const ol=el.tagName==='OL';for(const li of el.children){if(li.tagName!=='LI')continue;n++;
+    const sty=ol?(lvl&&st.num2||st.num):(lvl&&st.bul2||st.bul), inner=own(li);
+    if(sty)para(inner,sty);else para(`<w:r><w:t>${ol?n+'.':'•'}</w:t><w:tab/></w:r>`+inner,'',`<w:tabs><w:tab w:val="left" w:pos="${360*(lvl+1)}"/></w:tabs><w:ind w:left="${360*(lvl+1)}" w:hanging="360"/>`);
+    for(const c of li.children)if(/^(UL|OL)$/.test(c.tagName))list(c,lvl+1)}};
+  const table=el=>{const rows=[...el.querySelectorAll('tr')];if(!rows.length)return;
+    const n=Math.max(1,...rows.map(r=>[...r.children].reduce((a,c)=>a+(+c.getAttribute('colspan')||1),0))), wt=Array(n).fill(6);
+    for(const r of rows){let j=0;for(const c of r.children){const sp=+c.getAttribute('colspan')||1,t=c.textContent.trim();if(sp===1&&j<n)wt[j]=Math.max(wt[j],Math.min(36,t.length),Math.min(26,Math.max(0,...t.split(/\s+/).map(w=>w.length))*1.4+4));j+=sp}}
+    const tot=wt.reduce((a,b)=>a+b,0), cws=wt.map(w=>Math.floor(st.width*w/tot)), cwAt=(j,sp)=>cws.slice(j,j+sp).reduce((a,b)=>a+b,0), B='<w:top w:val="single" w:sz="4" w:color="BFBFBF"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:color="BFBFBF"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideV w:val="nil"/>';
+    let x=`<w:tbl><w:tblPr>${st.table?`<w:tblStyle w:val="${st.table}"/>`:''}<w:tblW w:w="5000" w:type="pct"/>${st.table?'':`<w:tblBorders>${B}</w:tblBorders>`}<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${cws.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+    for(const r of rows){const head=r.parentElement.tagName==='THEAD'||[...r.children].every(c=>c.tagName==='TH');x+=`<w:tr>${head?'<w:trPr><w:tblHeader/></w:trPr>':''}`;
+      let j=0;for(const c of r.children){const sp=Math.max(1,Math.min(n-j,+c.getAttribute('colspan')||1));x+=`<w:tc><w:tcPr><w:tcW w:w="${cwAt(j,sp)}" w:type="dxa"/>${sp>1?`<w:gridSpan w:val="${sp}"/>`:''}</w:tcPr><w:p>${c.classList.contains('num')?'<w:pPr><w:jc w:val="right"/></w:pPr>':''}${runs(c.childNodes,{b:head&&!st.table})||''}${[...c.children].filter(y=>/^(P|DIV)$/.test(y.tagName)).map(y=>runs(y.childNodes)).join('<w:r><w:br/></w:r>')}</w:p></w:tc>`;j+=sp;if(j>=n)break}
+      x+='</w:tr>'}
+    out.push(x+'</w:tbl>');out.push('<w:p/>')};
+  const walk=nodes=>{for(const el of nodes){
+    if(el.nodeType===3){if(el.textContent.trim())para(runs([el]));continue}
+    if(el.nodeType!==1)continue;const t=el.tagName;
+    if(t==='UL'||t==='OL')list(el,0);
+    else if(t==='TABLE')table(el);
+    else if(t==='H3'||t==='H4')para(runs(el.childNodes,st.h2?{}:{b:1}),t==='H3'?st.h2:(st.h3||st.h2),'<w:keepNext/>');
+    else if(t==='P'||t==='DIV'){if([...el.children].some(c=>BLOCK.test(c.tagName)))walk(el.childNodes);else para(runs(el.childNodes))}
+    else para(runs([el]))}};
+  walk(body.childNodes);
+  return out.join('');
+}
+/* En uppladdad mall: .dotx görs om till .docx. Har mallen inga fält, till exempel Lennox Word-mall som den är, byggs rapporten med
+   mallens rubrikstilar, sidhuvud och sidfot: etikett, kund som rubrik, månad som underrubrik och sedan rapportens avsnitt i ordning. */
+async function prepareTemplate(file){
+  await loadScript('vendor/kd-template.js');
+  const zip=new window.KDTemplate.PizZip(await file.arrayBuffer()), ct=zip.file('[Content_Types].xml'), docF=zip.file('word/document.xml');
+  if(!ct||!docF) throw new Error('Filen är inte en Word-fil.');
+  zip.file('[Content_Types].xml',ct.asText().replace('wordprocessingml.template.main+xml','wordprocessingml.document.main+xml'));
+  Object.keys(zip.files).filter(n=>n.startsWith('[trash]/')).forEach(n=>zip.remove(n));
+  const doc=docF.asText(), text=[...doc.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map(m=>m[1]).join('');
+  let built=false;
+  if(!/\{[#\/^@]?[\p{L}_][\p{L}\d_]*\}/u.test(text)){
+    const st=templateStyles(zip), i=doc.indexOf('<w:body>'), sect=/<w:sectPr\b[\s\S]*?<\/w:sectPr>(?=\s*<\/w:body>)/.exec(doc)?.[0];
+    if(i<0||!sect) throw new Error('Mallen gick inte att läsa. Spara den som en vanlig Word-fil och försök igen.');
+    const P=(style,t,bold)=>`<w:p><w:pPr>${style?`<w:pStyle w:val="${style}"/>`:''}</w:pPr><w:r>${bold?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+    const body=(st.label?P(st.label,'{#intern}Intern månadsrapport{/intern}{^intern}Månadsrapport{/intern}'):'')+P(st.title||st.h1,'{kund}')+P(st.subtitle,st.label?'{månad_stor}':'Månadsrapport {månad}{#intern} · intern{/intern}')
+      +P('','{#avsnitt}')+P(st.h1,'{rubrik}',!st.h1)+P('','{@innehåll}')+P('','{/avsnitt}');
+    zip.file('word/document.xml',doc.slice(0,i+8)+body+sect+'</w:body></w:document>');
+    for(const n of Object.keys(zip.files).filter(n=>/^word\/header\d+\.xml$/.test(n))){
+      zip.file(n,zip.file(n).asText().replace(/<w:sdt>[\s\S]*?<\/w:sdt>/g,m=>{const k=m.indexOf('<w:sdtContent>');if(k<0||!/<w:date\b/.test(m.slice(0,k)))return m;
+        let first=true;return m.replace('<w:showingPlcHdr/>','').replace(/<w:rStyle w:val="PlaceholderText"\/>/g,'').replace(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g,()=>first?(first=false,'<w:t>{datum_text}</w:t>'):'<w:t></w:t>')}));
+    }
+    built=true;
+  }
+  for(const n of Object.keys(zip.files))if(zip.files[n].dir)delete zip.files[n];
+  return {buf:zip.generate({type:'arraybuffer',compression:'DEFLATE'}),built};
+}
 async function fillTemplate(buf,data){
   await loadScript('vendor/kd-template.js');
   const {PizZip,Docxtemplater}=window.KDTemplate;
   let doc;
-  try{doc=new Docxtemplater(new PizZip(buf),{paragraphLoop:true,linebreaks:true,nullGetter:()=>''});doc.render(data)}
+  try{const zip=new PizZip(buf);doc=new Docxtemplater(zip,{paragraphLoop:true,linebreaks:true,nullGetter:()=>''});doc.render(typeof data==='function'?data(templateStyles(zip)):data)}
   catch(e){const errs=(e?.properties?.errors||[]).map(x=>x?.properties?.explanation||x?.message).filter(Boolean);throw new Error('Mallen kunde inte fyllas i: '+(errs.length?errs.slice(0,3).join(' · '):e.message||'okänt fel'))}
-  return doc.getZip().generate({type:'blob',mimeType:DOCX,compression:'DEFLATE'});
+  const z=doc.getZip();for(const n of Object.keys(z.files))if(z.files[n].dir)delete z.files[n]; // mappar i zip-filen gör att SharePoint inte kan öppna filen
+  return z.generate({type:'blob',mimeType:DOCX,compression:'DEFLATE'});
 }
 async function reportBlob(r){
   const c=cByName(r.client), tpl=tplFor(c);
-  if(tpl){const [buf,d]=await Promise.all([api.templateBytes(tpl),reportInput(c,r.month)]);const w=r.sections.find(x=>x.id==='work'&&!x.hidden);return fillTemplate(buf,C.reportTemplateData({report:r,data:d,text:reportText,paras:reportParas,areas:w?parseWork(w.html):null}))}
+  if(tpl){const [buf,d]=await Promise.all([api.templateBytes(tpl),reportInput(c,r.month)]);const w=r.sections.find(x=>x.id==='work'&&!x.hidden);return fillTemplate(buf,st=>C.reportTemplateData({report:r,data:d,text:reportText,paras:reportParas,ooxml:h=>htmlToOoxml(h,st),areas:w?parseWork(w.html):null}))}
   await loadScript('vendor/docx.umd.js');return window.docx.Packer.toBlob(reportDocx(window.docx,r));
 }
 /* En Word-fil med alla fält på plats, att utgå från när man gör en egen mall. */
@@ -2586,7 +2665,7 @@ function budgetEditor(c){
 function saveBudgets(c,bs){setClientCfg(c,{budgets:bs.map(b=>({id:b.id,type:b.type,name:b.name||'',hours:+b.hours||0,months:b.months||{},from:b.from||'',to:b.to||'',projects:b.projects||[],...(b.type==='retainer'&&b.pot?{pot:+b.pot,potName:b.potName||''}:{})})),budget:0})}
 /* Månadsrapporten per kund: internt bruk eller till kunden, och mall. */
 function tplStatus(t,who){return t?.id?`<span class="tpls">${I.doc}<span><b>${esc(t.name)}</b>${t.at?` · uppladdad ${esc(fD(new Date(t.at)))}${t.by?' av '+esc(t.by):''}`:''}</span>${/^https:/i.test(t.webUrl||'')?`<a class="lnk" href="${esc(t.webUrl)}" target="_blank" rel="noopener">Öppna i Word ${I.ext}</a>`:''}</span>`:`<span class="hint">Ingen ${who} är uppladdad.</span>`}
-function tplUpload(key,label){return `<label class="btn sm">${I.plus} ${label}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-tplup="${esc(key)}" hidden></label>`}
+function tplUpload(key,label){return `<label class="btn sm">${I.plus} ${label}<input type="file" accept=".docx,.dotx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.wordprocessingml.template" data-tplup="${esc(key)}" hidden></label>`}
 function tplFieldsHelp(){return `<details class="bsf"><summary>Fält du kan använda i en egen mall</summary><p class="hint" style="margin:4px 0">Skriv fältnamnet inom klammerparenteser i Word, till exempel {kund}. En lista upprepas för varje rad: lägg {#uppgifter} och {/uppgifter} runt det som ska upprepas, gärna i en tabellrad.</p>${C.TEMPLATE_FIELDS.map(([g,fs])=>`<p class="hint" style="margin:8px 0 2px"><b>${esc(g)}</b></p><ul class="tplf">${fs.map(([k,d])=>`<li><code>{${esc(k)}}</code> ${esc(d)}</li>`).join('')}</ul>`).join('')}</details>`}
 function areaEditor(c){
   const n=esc(c.name), areas=c.areas, acts=[...new Set([...activitiesFor(c.name),...areas.flatMap(a=>a.activities)])].sort((a,b)=>a.localeCompare(b,'sv'));
@@ -2715,7 +2794,7 @@ function vSettings(){
         <div class="full"><label class="lbl" for="s-rpf">Mapp för månadsrapporter i varje kundmapp</label><input class="in" id="s-rpf" data-g="reportFolder" value="${esc(S.cfg.reportFolder)}" placeholder="Rapporter"><span class="hint">När en månadsrapport markeras som klar sparas den som Word här.</span></div>
         <div class="full"><label class="lbl">Lennox standardmall för månadsrapporter (Word, valfritt)</label>${tplStatus(S.cfg.reportTemplate,'standardmall')}
           <div class="pdfrow" style="margin-top:6px">${tplUpload('__standard',S.cfg.reportTemplate?.id?'Byt mall':'Ladda upp Word-mall')}${S.cfg.reportTemplate?.id?'<button class="btn sm ghost" data-a="tpldel" data-c="">Ta bort</button>':''}<button class="btn sm ghost" data-a="tplsample">${I.doc} Ladda ner exempelmall</button></div>
-          <span class="hint">Används av alla kunder som inte har en egen mall. Utan standardmall används Klientdesks egen layout. Vilka fält som finns står under varje kund i Inställningar → Kunder → Månadsrapport.</span></div>
+          <span class="hint">Används av alla kunder som inte har en egen mall. Utan standardmall används Klientdesks egen layout. Du kan ladda upp Lennox Word-mall (.dotx) som den är: har mallen inga fält fylls rapporten i med mallens rubriker, listor, tabeller, sidhuvud och sidfot. Vilka fält som finns står under varje kund i Inställningar → Kunder → Månadsrapport.</span></div>
         <div class="full"><label class="lbl" for="s-in">Första raden i varje uppdatering</label><input class="in" id="s-in" data-g="intro" value="${esc(S.cfg.intro)}"><span class="hint">{kund} och {vecka} fylls i automatiskt.</span></div>
         <div class="full"><label class="lbl" for="s-out">Sista raden</label><input class="in" id="s-out" data-g="outro" value="${esc(S.cfg.outro)}"></div>
       </div>
@@ -3308,13 +3387,13 @@ document.addEventListener('change',e=>{
     saveSoon();return}
   if(t.dataset.tm&&t.dataset.tm!=='role'){S.cfg.team[+t.dataset.i][t.dataset.tm]=t.value.trim();saveSoon();return}
   if(t.dataset.tplup!==undefined){const f=t.files?.[0];if(!f)return;const key=t.dataset.tplup,global=key==='__standard',c=global?null:cByName(key);
-    if(!/\.docx$/i.test(f.name)){toast('Mallen ska vara en Word-fil (.docx).',true);return}
+    if(!/\.(docx|dotx)$/i.test(f.name)){toast('Mallen ska vara en Word-fil (.docx eller .dotx).',true);return}
     if(f.size>10e6){toast('Mallen är för stor (högst 10 MB).',true);return}
     (async()=>{try{toast('Laddar upp mallen…');
-      await loadScript('vendor/kd-template.js');try{new window.KDTemplate.Docxtemplater(new window.KDTemplate.PizZip(await f.arrayBuffer()),{paragraphLoop:true,linebreaks:true})}catch(e){const errs=(e?.properties?.errors||[]).map(x=>x?.properties?.explanation).filter(Boolean);throw new Error('Mallen har fel: '+(errs.slice(0,3).join(' · ')||e.message))}
-      const x=await api.uploadTemplate(global?'standard':'kund-'+c.slug,f), meta={...x,at:new Date().toISOString(),by:S.me.name};
+      const prep=await prepareTemplate(f);try{new window.KDTemplate.Docxtemplater(new window.KDTemplate.PizZip(prep.buf),{paragraphLoop:true,linebreaks:true})}catch(e){const errs=(e?.properties?.errors||[]).map(x=>x?.properties?.explanation).filter(Boolean);throw new Error('Mallen har fel: '+(errs.slice(0,3).join(' · ')||e.message))}
+      const x=await api.uploadTemplate(global?'standard':'kund-'+c.slug,new File([prep.buf],f.name.replace(/\.dotx$/i,'.docx'),{type:DOCX})), meta={...x,at:new Date().toISOString(),by:S.me.name,...(prep.built?{built:true}:{})};
       if(global){S.cfg.reportTemplate=meta;saveSoon()}else setClientCfg(c,{reportTemplate:meta,reportTpl:'own'});
-      render();toast(global?'Standardmallen är uppladdad.':`Mallen för ${c.name} är uppladdad.`)}catch(err){toast(err.message,true)}})();
+      render();toast((global?'Standardmallen är uppladdad.':`Mallen för ${c.name} är uppladdad.`)+(prep.built?' Den hade inga fält, så rapporten fylls i med mallens rubriker, sidhuvud och sidfot.':''))}catch(err){toast(err.message,true)}})();
     return}
   if(t.dataset.area){const c=cByName(t.dataset.c);if(!c)return;const areas=c.areas.map(a=>({...a,activities:[...a.activities]})),a=areas[+t.dataset.i];if(!a)return;
     if(t.dataset.area==='name')a.name=t.value.trim().slice(0,80);else a.activities=t.value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
