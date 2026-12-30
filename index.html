@@ -299,6 +299,11 @@ textarea.in{height:auto;padding:8px 10px;min-height:96px;resize:vertical;line-he
 .cphead{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.cphead h3{font-size:20px;margin:0}.cphead .nm{display:flex;flex-direction:column}.cphead .btn.dis{opacity:.35;pointer-events:none}
 .scards{display:grid;gap:12px}
 .bsug{border:1px solid var(--acc);background:var(--accs);border-radius:10px;padding:12px 14px;margin:0 0 14px}
+.cbrief{border:1px solid var(--line);border-radius:10px;margin:0 0 14px;background:var(--bg)}
+.cbrief>summary{cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 14px;list-style:none}.cbrief>summary::-webkit-details-marker{display:none}
+.cbrief>summary svg{width:15px;height:15px;color:var(--ink2)}.cbrief>summary .hint{margin-left:auto}.cbrief .cbody{padding:0 14px 14px}
+.ubrief{margin-top:14px;border-top:1px solid var(--line2);padding-top:12px}.ubrief h3{font-size:15px;margin:0 0 2px}.ubrief>.hint{margin:0 0 10px}
+.bread{white-space:pre-wrap;font-size:13.5px;background:var(--side);border-radius:8px;padding:10px 12px}
 .bauto{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .bauto .bsh svg{width:14px;height:14px;color:var(--ok);align-self:center}
 .bauto .bdiff{margin-top:6px}
@@ -621,7 +626,7 @@ const fileTint = n=>{const e=(n.split('.').pop()||'').toLowerCase();return {docx
 /* ============================================================
    STATE
    ============================================================ */
-const S = {
+const S = {briefOpen:{},
   mode:'demo', me:{name:'',email:''}, site:null, cfg:null, state:null, clients:[], items:[],
   events:{}, evIdx:{}, agendas:{}, crawl:{}, kids:{}, fs:{}, teams:null, comments:{},
   route:{v:'overview'}, week:defaultWeek(), filter:'all', loading:true, posted:{}, err:'', tid:null, fx:null, media:[], mediaLoaded:false, mstate:null, feedHash:{}, mf:{period:'year',campaign:'',type:'',sort:'new',group:'none',client:''},
@@ -1231,7 +1236,7 @@ async function loadAll(){
     for(const c of lists) if(!c.listId) await api.ensureList(c).catch(e=>console.warn('Lista',c.name,e));
     S.items=(await Promise.all(lists.map(c=>api.items(c).catch(e=>{console.warn(e);return []})))).flat();
     S.state=await api.loadState().catch(()=>null);
-    [S.tid,S.fx,S.intShared,S.briefs]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null),isAdmin()?api.loadBriefs().catch(()=>null):null]);
+    [S.tid,S.fx,S.intShared,S.briefs]=await Promise.all([api.loadTid().catch(()=>null),api.loadFortnox().catch(()=>null),api.loadInternal().catch(()=>null),isAdmin()||S.allClients.some(c=>isLead(c.name))?api.loadBriefs().catch(()=>null):null]);
     await Promise.all([loadWeek(monday(today())),loadWeek(addD(monday(today()),7))]);
   }catch(e){console.error(e);S.err=e.message}
   S.loading=false; render();
@@ -1654,7 +1659,7 @@ function calPanel(c){
   for(const x of all) cnt[x.kind]=(cnt[x.kind]||0)+1;
   const fresh=S.cal.filter(e=>e.client===c.name&&e.status==='Ny').length, ks=S.rstate?.clients?.[c.name];
   const info=[
-    c.brief&&c.research?`${I.spark} Claude letar externa händelser varje måndag${ks?.last?` · senast ${esc(fD(new Date(ks.last)))}${ks.added!=null?`, ${ks.added} nya`:''}`:''}`:`<a class="lnk" href="#settings">${I.spark} Lägg in ett underlag om kunden</a> så letar Claude externa händelser varje vecka`,
+    !c.research?'':effBrief(c)?`${I.spark} Claude letar externa händelser varje måndag${ks?.last?` · senast ${esc(fD(new Date(ks.last)))}${ks.added!=null?`, ${ks.added} nya`:''}`:''}`:`${I.spark} Inget underlag om kunden än${canManage(c.name)?'. Lägg in ett nedan, annars skriver Claude ett utifrån kundmappen på måndag':''}`,
     c.calFeeds.filter(f=>f.url).length?`${c.calFeeds.filter(f=>f.url).length} ${c.calFeeds.filter(f=>f.url).length===1?'kalenderflöde':'kalenderflöden'}`:'',
     fresh?`<span class="ctag new">${fresh} ${fresh===1?'ny':'nya'} att titta på</span>`:'',
     !S.calLoaded?'Hämtar kalendern…':!S.calEv[calEvKey(R)]?'Hämtar möten…':'',
@@ -1664,6 +1669,7 @@ function calPanel(c){
       <span class="sp"></span><button class="btn" data-a="calimp" data-c="${esc(c.name)}">${I.spark} Från Claude-projekt</button><button class="btn pri" data-a="calnew" data-d="">${I.plus} Ny händelse</button></div>
     <div class="clegend" role="group" aria-label="Visa typer">${C.CAL_KINDS.map(k=>`<button type="button" class="lg${S.calf.hide[k.id]?' off':''}" data-a="calkind" data-k="${k.id}" style="--k:${k.color}" title="${esc(k.hint)}" aria-pressed="${!S.calf.hide[k.id]}"><i></i>${esc(k.label)}${cnt[k.id]?`<span class="hint">${cnt[k.id]}</span>`:''}</button>`).join('')}</div>
     <div class="cinfo">${info}</div>
+    ${canManage(c.name)||effBrief(c)?`<details class="cbrief" data-bopen="${esc(c.name)}"${S.briefOpen[c.name]??(canManage(c.name)&&(!effBrief(c)||!!briefSugg(c)))?' open':''}><summary>${I.flag} <b>Underlag för omvärldsbevakningen</b><span class="hint">${briefStatus(c)}</span></summary><div class="cbody">${briefSetup(c)}</div></details>`:''}
     ${view==='list'?calListView(c,list,R):calGrid(c,list,R)}`;
 }
 function calFind(src,id){
@@ -2289,8 +2295,8 @@ function vSettingsUser(){
   return `<div class="wrap set">
     <div class="ph"><div><h1>Inställningar</h1><p>Ändringar sparas automatiskt <span class="saved" id="saved">· Sparat</span></p></div></div>
     <section><h2>Konto</h2><p class="lead">Inloggad som <b>${esc(S.me.name)}</b> (${esc(S.me.email)}). Kunderna och kopplingarna till Microsoft 365, Fortnox och Retriever ställs in av en administratör.</p>${live?'<button class="btn" data-a="signout">Logga ut</button>':''}</section>
-    <section><h2>Mina projekt</h2><p class="lead">${S.clients.some(c=>isLead(c.name))?'I projekt där du är projektledare kan du lägga till och ta bort medlemmar.':'Projektledaren eller en administratör bestämmer vem som är med i ett projekt.'}</p>
-      ${S.clients.map(c=>`<div class="cset"><div class="cn"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}${isLead(c.name)?'<span class="hint" style="margin-left:8px">Du är projektledare</span>':''}</div>${projGroup(c)}</div>`).join('')||'<div class="empty">Du är inte med i något projekt än.</div>'}
+    <section><h2>Mina projekt</h2><p class="lead">${S.clients.some(c=>isLead(c.name))?'I projekt där du är projektledare kan du lägga till och ta bort medlemmar och sköta underlaget för omvärldsbevakningen.':'Projektledaren eller en administratör bestämmer vem som är med i ett projekt.'}</p>
+      ${S.clients.map(c=>`<div class="cset"><div class="cn"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}${isLead(c.name)?'<span class="hint" style="margin-left:8px">Du är projektledare</span>':''}</div>${projGroup(c)}${isLead(c.name)?`<div class="ubrief"><h3>Underlag för omvärldsbevakningen</h3><p class="hint">Claude använder underlaget varje måndag för att leta externa händelser åt kunden, till exempel rapporter, politiska beslut och temadagar.</p>${briefSetup(c)}</div>`:''}</div>`).join('')||'<div class="empty">Du är inte med i något projekt än.</div>'}
     </section></div>`;
 }
 
@@ -2329,6 +2335,24 @@ function briefReview(c){
     ${n?`<details class="bsf"><summary>Dokument som lästes</summary><ul>${files.map(f=>`<li>${esc(f.path||f.name)}</li>`).join('')}</ul></details>`:''}
     <div class="pdfrow"><button class="btn sm pri" data-a="briefuse" data-c="${esc(c.name)}">Använd</button><button class="btn sm ghost" data-a="briefskip" data-c="${esc(c.name)}">Avvisa</button><span class="hint">Grönt läggs till, rött tas bort. Du kan ändra texten efteråt.</span></div></div>`;
 }
+/* Underlaget om kunden: samma del i Inställningar (administratörer), Mina projekt (projektledare) och kundens kalender. */
+function briefSetup(c){
+  const sl=esc(c.slug), n=esc(c.name), edit=canManage(c.name);
+  if(!edit) return `<p class="hint" style="margin:0 0 6px">Projektledaren eller en administratör ändrar underlaget.</p><div class="bread">${effBrief(c)?esc(effBrief(c)):'<span class="hint">Inget underlag än.</span>'}</div>`;
+  return `${briefReview(c)}<div class="frm">
+    <div class="full"><label class="lbl" for="brief-${sl}">Underlag om kunden</label><textarea class="in" id="brief-${sl}" rows="6" data-cs="brief" data-c="${n}" placeholder="Bransch, projekt, talespersoner, viktiga frågor, konkurrenter, myndigheter, rapporter och event att bevaka …">${esc(effBrief(c))}</textarea>
+      <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${n}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör prompten i kundens Claude-projekt och klistra in svaret här. Gör du inget skriver Claude ett underlag utifrån kundmappen på måndag.</span></div></div>
+    <div class="full"><label class="lbl" for="bm-${sl}">När dokument i kundmappen är nya eller ändrade</label><select class="in" id="bm-${sl}" data-cs="briefMode" data-c="${n}">${[['auto','Claude uppdaterar underlaget automatiskt'],['review','Claude föreslår ändringar som jag godkänner'],['off','Inget, jag uppdaterar underlaget själv']].map(([v,l])=>`<option value="${v}"${c.briefMode===v?' selected':''}>${l}</option>`).join('')}</select><span class="hint">Claude läser nya och ändrade dokument i hela kundmappen varje måndag, innan omvärldsbevakningen.</span></div>
+    <div class="full"><label class="lbl" for="bs-${sl}">Mappar som inte ska läsas</label><input class="in" id="bs-${sl}" data-cs="briefSkip" data-c="${n}" value="${esc(c.briefSkip.join(', '))}" placeholder="t.ex. Ekonomi, Avtal"${c.briefMode==='off'?' disabled':''}><span class="hint">Dagordningar och månadsrapporter läses aldrig.</span></div>
+  </div>`;
+}
+/* Kort rad om läget för underlaget, t.ex. i kundens kalender. */
+function briefStatus(c){
+  const live=briefLive(c);
+  if(briefSugg(c)&&canManage(c.name)) return 'Nytt förslag på underlag att granska';
+  if(live&&live.auto) return `Underlaget uppdaterades automatiskt ${live.at?esc(fD(new Date(live.at))):''}`;
+  return effBrief(c)?'Underlag om kunden':'Inget underlag än';
+}
 function clientSettingsBlock(){
   const cl=S.clients; if(!cl.length) return '<p class="hint">Inga kundmappar hittades.</p>';
   const r=S.route, c=(r.v==='settings'&&r.sec==='kunder'&&cl.find(x=>x.slug===r.slug))||cl[0];
@@ -2360,10 +2384,7 @@ function clientSettings(c){
       ${card(I.news,'Publicitet','',`<div class="frm"><div class="full"><label class="lbl">Retriever-flöden, ett per sökprofil</label>
             ${c.feeds.map((f,i)=>`<div class="feed"><input class="in" type="url" data-feed="url" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.url)}" placeholder="https://… (RSS-adress från Retriever)" aria-label="Flödesadress"><input class="in" data-feed="campaign" data-c="${esc(c.name)}" data-i="${i}" value="${esc(f.campaign)}" placeholder="Kampanj/aktivitet" aria-label="Kampanj för flödet"><button class="btn ghost" data-a="delfeed" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort flödet">${I.x}</button></div>${feedStatus(f)}`).join('')}
             <div class="pdfrow"><button class="btn sm" data-a="addfeed" data-c="${esc(c.name)}">${I.plus} Lägg till flöde</button><label class="chk"><input type="checkbox" data-cs="mediaNotify" data-c="${esc(c.name)}" ${c.mediaNotify?'checked':''}> Notis i kundens Teams-kanal vid ny publicitet</label></div></div></div>`)}
-      ${card(I.flag,'Kalender','Underlag för Claudes research, årsplaner och kalenderflöden.',`${briefReview(c)}<div class="frm"><div class="full"><label class="lbl" for="brief-${esc(c.slug)}">Underlag om kunden för Claude (kalendern)</label><textarea class="in" id="brief-${esc(c.slug)}" rows="4" data-cs="brief" data-c="${esc(c.name)}" placeholder="Bransch, målgrupper, viktiga frågor, konkurrenter, myndigheter och event att bevaka …">${esc(effBrief(c))}</textarea>
-            <div class="pdfrow"><button class="btn sm" data-a="briefcopy" data-c="${esc(c.name)}">${I.copy} Kopiera prompt för underlaget</button><span class="hint">Kör den i kundens Claude-projekt och klistra in svaret här. Eller låt Claude skriva underlaget utifrån kundmappen, se nedan.</span></div>
-            <label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div>
-          <div class="full"><label class="lbl" for="bm-${esc(c.slug)}">När dokument i kundmappen är nya eller ändrade</label><select class="in" id="bm-${esc(c.slug)}" data-cs="briefMode" data-c="${esc(c.name)}">${[['auto','Claude uppdaterar underlaget automatiskt'],['review','Claude föreslår ändringar som jag godkänner'],['off','Inget, jag uppdaterar underlaget själv']].map(([v,l])=>`<option value="${v}"${c.briefMode===v?' selected':''}>${l}</option>`).join('')}</select><span class="hint">Claude läser nya och ändrade dokument i hela kundmappen varje måndag, innan omvärldsbevakningen.</span></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div><label class="lbl">Mappar som inte ska läsas för underlaget</label><input class="in" data-cs="briefSkip" data-c="${esc(c.name)}" value="${esc(c.briefSkip.join(', '))}" placeholder="t.ex. Ekonomi, Avtal" aria-label="Mappar som inte ska läsas för ${esc(c.name)}"${c.briefMode==='off'?' disabled':''}><span class="hint">Dagordningar och månadsrapporter läses aldrig.</span></div>
+      ${card(I.flag,'Kalender','Underlag för omvärldsbevakningen, årsplaner och kalenderflöden.',`${briefSetup(c)}<div class="frm" style="margin-top:14px"><div class="full"><label class="chk"><input type="checkbox" data-cs="research" data-c="${esc(c.name)}" ${c.research?'checked':''}> Claude letar externa händelser varje måndag</label></div><div><label class="lbl">Mapp med årsplaner och workshops</label><input class="in" data-cs="planFolder" data-c="${esc(c.name)}" value="${esc(c.planFolder)}" placeholder="${esc(S.cfg.planFolder||'Planering')}" aria-label="Mapp med årsplaner för ${esc(c.name)}"></div><div></div>
           ${c.calNo.length?`<div class="full"><details class="bsf"><summary>Markerat som inte relevant (${c.calNo.length})</summary><p class="hint" style="margin:4px 0">Claude föreslår färre händelser som liknar de här. Ta bort en markering om den var fel.</p><ul class="calno">${c.calNo.map((x,i)=>`<li><span>${esc(x.title)}</span><button class="btn sm ghost" data-a="calnodel" data-c="${esc(c.name)}" data-i="${i}" aria-label="Ta bort markeringen för ${esc(x.title)}">${I.x||'×'}</button></li>`).join('')}</ul></details></div>`:''}<div class="full"><label class="lbl">Kalenderflöden (iCal eller RSS) med nyckelord</label>
             ${calFeedRows(c)}
             <div class="pdfrow"><button class="btn sm" data-a="addcfeed" data-c="${esc(c.name)}">${I.plus} Lägg till kalenderflöde</button><span class="hint">Riksdagen: välj utskott och format Icalendar på data.riksdagen.se/kalender, klicka Visa och kopiera adressen.</span></div></div></div>`)}
@@ -2982,6 +3003,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.g==='fortnoxTimeUrl'&&t.value.trim()&&!okFxUrl(t.value)){toast('Länken måste gå till Fortnox (…fortnox.se) och börja med https://.',true);t.value=S.cfg.fortnoxTimeUrl||'';return}
   if(t.dataset.g){S.cfg[t.dataset.g]=t.value.trim();saveSoon();return}
 });
+document.addEventListener('toggle',e=>{const d=e.target;if(d?.dataset?.bopen!==undefined)S.briefOpen[d.dataset.bopen]=d.open},true);
 document.addEventListener('input',e=>{
   if(e.target.dataset?.csearch!==undefined){const q=fold(e.target.value.trim());document.querySelectorAll('.clist nav a').forEach(a=>{a.style.display=!q||a.dataset.cname.includes(q)?'':'none'});return}
   const t=e.target;
